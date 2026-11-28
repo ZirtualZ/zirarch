@@ -560,14 +560,18 @@ EOF
 for runlevel in sysinit boot default shutdown; do
 	mkdir -p "$ROOT_DIR/etc/runlevels/$runlevel"
 done
-for service in dmesg procfs sysfs zirarch-early-boot; do
+for service in dmesg procfs sysfs mountkernfs.sh mountdevsubfs.sh hostname.sh \
+	zirarch-early-boot; do
 	[ -e "$ROOT_DIR/etc/init.d/$service" ] &&
 		chroot "$ROOT_DIR" /sbin/rc-update add "$service" sysinit
 done
-chroot "$ROOT_DIR" /sbin/rc-update add fieldm-logs default
+chroot "$ROOT_DIR" /sbin/rc-update add fieldm-logs sysinit
+chroot "$ROOT_DIR" /sbin/rc-update add zirarch-haveged sysinit
+# Zirarch 3.10 has no getrandom(); haveged must exist before dbus/FieldM/sshd
+# or early services can block on /dev/random. Keep it in sysinit.
 chroot "$ROOT_DIR" /sbin/rc-update del udev sysinit 2>/dev/null || true
 chroot "$ROOT_DIR" /sbin/rc-update del udev-trigger sysinit 2>/dev/null || true
-for service in hostname hwclock localmount root sysctl; do
+for service in hostname hwclock root sysctl x11-common; do
 	[ -e "$ROOT_DIR/etc/init.d/$service" ] &&
 		chroot "$ROOT_DIR" /sbin/rc-update add "$service" boot
 done
@@ -583,7 +587,7 @@ done
 for service in zirarch-rndis dbus zramswap \
 	zirarch-clock-sync zirarch-sshd wifi-link \
 	wpa-supplicant-zirarch zirarch-boot-mode zirarch-battery \
-	zirarch-haveged zirarch-clock zirarch-suspend zirarch-alarm; do
+	zirarch-haveged zirarch-clock zirarch-suspend zirarch-alarm elogind; do
 	[ -e "$ROOT_DIR/etc/init.d/$service" ] ||
 		die "required OpenRC service is missing: $service"
 	chroot "$ROOT_DIR" /sbin/rc-update add "$service" default

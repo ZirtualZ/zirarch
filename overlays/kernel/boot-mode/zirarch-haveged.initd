@@ -8,7 +8,9 @@ pidfile="/run/zirarch-haveged.pid"
 
 depend()
 {
-	after zirarch-boot-mode
+	need zirarch-early-boot
+	after zirarch-early-boot
+	before dbus zirarch-boot-mode zirarch-sshd
 }
 
 start_post()

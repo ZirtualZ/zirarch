@@ -1,11 +1,14 @@
 #!/sbin/openrc-run
 
 description="Drive DECON refresh for the Xorg fbdev shadow framebuffer"
+# This service is required on the SM-G550T: Xorg updates the shadow fb but
+# the DECON/panel needs FBIOPAN_DISPLAY to present each frame. Scrot/xwd
+# read X memory and can look correct even though the physical panel is dark.
 command="/usr/bin/zirarch-x11-refresh"
 command_background=true
 pidfile="/run/zirarch-x11-refresh.pid"
 
 depend()
 {
-	need devfs
+	after localmount fieldm-bind-mounts
 }

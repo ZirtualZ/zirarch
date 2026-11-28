@@ -9,6 +9,10 @@ and `/var/log/boot-dmesg.log`.
 | boot_mode_start | 26 s | 25 s | 25 s | 19 s | 19 s | 16 s | 15 s |
 | FieldM first shell | 33 s | 33 s | 33 s | 27 s | 27 s | 24 s | 23 s |
 
+After restoring `zirarch-x11-refresh`, `zirarch-haveged` sysinit, exact once
+IMD launch and mount/hostname prerequisites, the post-recovery cold boot
+returned FieldM with DECON refresh running. Physical panel: confirmed OK.
+
 The measured boot improvement is 10 s at `boot_mode_start` and 10 s at
 FieldM start relative to baseline. The target of a 15 s FieldM frame was not
 reached; first-frame work remains about 23 s after boot.

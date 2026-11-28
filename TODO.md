@@ -8,4 +8,4 @@
 7. Browser/lock stale-process cause was identified and test PIDs removed; no image or partition write was performed.
 8. Remaining hardware-interactive checks: audio, vibration, sensors, cameras and 30-minute drain samples are untested.
 9. A cold-boot timing sample and rebuilt-image boot test are untested; no log_buf_len or cursor cmdline change was applied.
-10. Boot lean: FieldM measured at 23 s, boot-mode at 15 s; SSH, Wi-Fi, clock, keyboard and lock remain live. Suspend stays off/untested, alarm RTC setup untested in suspended state, MPv/ALSA package install untested, and no kernel/boot image flash.
+10. Display: `zirarch-x11-refresh` is restored and physically screen OK before final cold reboot; haveged is restored in sysinit. Cold reboot RNDIS disappeared once, must be re-tested. SSH/phone physical panel confirmation is required after every display/boot change.
