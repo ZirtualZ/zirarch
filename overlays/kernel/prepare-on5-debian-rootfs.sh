@@ -25,6 +25,15 @@ die()
 for tool in debootstrap mountpoint readlink du install chroot; do
 	command -v "$tool" >/dev/null 2>&1 || die "missing host tool: $tool"
 done
+
+install -m 755 "$ANDROID_BLOBS/stock-full/etc/firmware/audience-es804-fw.bin" \
+	"$ROOT_DIR/lib/firmware/audience-es804-fw.bin"
+install -m 755 "$ANDROID_BLOBS/stock-full/etc/firmware/audience-es804-data.bin" \
+	"$ROOT_DIR/lib/firmware/audience-es804-data.bin"
+install -m 755 "$ANDROID_BLOBS/stock-full/vendor/firmware/es305_fw.bin" \
+	"$ROOT_DIR/lib/firmware/es305_fw.bin"
+install -m 755 "$ANDROID_BLOBS/stock-full/vendor/firmware/es305_fw_bypass.bin" \
+	"$ROOT_DIR/lib/firmware/es305_fw_bypass.bin"
 [ -x "$QEMU_ARM" ] || die "missing qemu-arm-static: $QEMU_ARM"
 [ -d /proc/sys/fs/binfmt_misc ] || die "binfmt_misc is unavailable"
 find /proc/sys/fs/binfmt_misc -maxdepth 1 -type f -name 'qemu-arm*' \
@@ -97,7 +106,7 @@ PACKAGES="sysvinit-core openrc elogind openssh-server ifupdown
 	at-spi2-core python3-pyatspi libatk-adaptor \
 	gsettings-desktop-schemas gir1.2-atspi-2.0 \
 	xterm kbd console-data zram-tools
-	ntpsec-ntpdate fake-hwclock util-linux-extra pcmanfm xclip scrot mpv alsa-utils ffmpeg v4l-utils media-ctl \
+	ntpsec-ntpdate fake-hwclock util-linux-extra pcmanfm xclip scrot mpv alsa-utils ffmpeg v4l-utils media-ctl python3-mutagen socat \
 	haveged e2fsprogs ca-certificates nano"
 
 chroot "$ROOT_DIR" /usr/bin/env \
@@ -180,6 +189,10 @@ install -m 755 "$KERNEL_DIR/boot-mode/zirarch-restore" \
 	"$ROOT_DIR/usr/bin/zirarch-restore"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-audio" \
 	"$ROOT_DIR/usr/bin/zirarch-audio"
+install -m 755 "$KERNEL_DIR/boot-mode/zirarch-jack" \
+	"$ROOT_DIR/usr/bin/zirarch-jack"
+install -m 755 "$KERNEL_DIR/boot-mode/zirarch-jack.initd" \
+	"$ROOT_DIR/etc/init.d/zirarch-jack"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-music" \
 	"$ROOT_DIR/usr/bin/zirarch-music"
 install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/fieldm-music" \
@@ -280,6 +293,11 @@ sed -i \
 	"$ROOT_DIR/etc/init.d/zirarch-x11-refresh"
 
 mkdir -p "$ROOT_DIR/lib/firmware" "$ROOT_DIR/vendor/etc/wifi"
+mkdir -p "$ROOT_DIR/usr/share/zirarch"
+install -m 644 "$ANDROID_BLOBS/stock-full/etc/mixer_paths.xml" \
+	"$ROOT_DIR/usr/share/zirarch/mixer_paths.xml"
+install -m 644 "$ANDROID_BLOBS/stock-full/etc/audio_policy.conf" \
+	"$ROOT_DIR/usr/share/zirarch/audio_policy.conf"
 for firmware in bcmdhd_sta.bin nvram_net.txt; do
 	install -m 644 "$ANDROID_BLOBS/etc/wifi/$firmware" \
 		"$ROOT_DIR/lib/firmware/$firmware"
@@ -584,7 +602,7 @@ for runlevel in $(find "$ROOT_DIR/etc/runlevels" -mindepth 1 -maxdepth 1 \
 	chroot "$ROOT_DIR" /sbin/rc-update del udev-trigger "$runlevel" 2>/dev/null || true
 	chroot "$ROOT_DIR" /sbin/rc-update del fsck "$runlevel" 2>/dev/null || true
 done
-for service in zirarch-rndis dbus zirarch-x11-refresh zramswap \
+for service in zirarch-rndis dbus zirarch-x11-refresh zirarch-jack zramswap \
 	zirarch-clock-sync zirarch-sshd wifi-link \
 	wpa-supplicant-zirarch zirarch-boot-mode zirarch-battery \
 	zirarch-haveged zirarch-clock zirarch-suspend zirarch-alarm elogind; do

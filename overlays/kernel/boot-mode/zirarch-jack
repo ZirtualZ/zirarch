@@ -1,0 +1,14 @@
+#!/bin/sh
+
+state=/sys/class/switch/h2w/state
+while :; do
+	if [ -r "$state" ]; then
+		value=$(cat "$state" 2>/dev/null)
+		if [ "$value" != 0 ]; then
+			/usr/bin/zirarch-audio route headphones
+		else
+			/usr/bin/zirarch-audio route speaker
+		fi
+	fi
+	sleep 2
+done

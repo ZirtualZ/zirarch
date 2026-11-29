@@ -1,0 +1,11 @@
+#!/sbin/openrc-run
+
+description="Zirarch headphone jack routing"
+command="/usr/bin/zirarch-jack"
+command_background=true
+pidfile="/run/zirarch-jack.pid"
+
+depend()
+{
+	after zirarch-boot-mode
+}

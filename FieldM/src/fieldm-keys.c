@@ -712,8 +712,8 @@ static void set_volume(int direction)
     pid_t child = fork();
     if (child == 0) {
         char *const arguments[] = {
-            "/usr/bin/amixer", "set", "Master",
-            direction > 0 ? "5%+" : "5%-", NULL
+            "/usr/bin/zirarch-audio",
+            direction > 0 ? "up" : "down", NULL
         };
         execv(arguments[0], arguments);
         _exit(127);

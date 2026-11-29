@@ -1,5 +1,6 @@
 #include <gtk/gtk.h>
 #include <glib/gstdio.h>
+#include <gio/gio.h>
 
 #include <dirent.h>
 #include <stdio.h>
@@ -11,6 +12,7 @@ typedef struct {
     GtkWidget *title;
     GtkWidget *artist;
     GtkWidget *progress;
+    GtkWidget *seek;
     GtkWidget *play;
     char *ipc;
     pid_t mpv;
@@ -18,11 +20,26 @@ typedef struct {
 
 static void mpv_command(MusicState *state, const char *command)
 {
-    char path[1024];
-    snprintf(path, sizeof(path),
-             "printf '%s\\n' | socat - %s 2>/dev/null",
-             command, state->ipc);
-    g_spawn_command_line_async(path, NULL);
+    GError *error = NULL;
+    GSocketClient *client = g_socket_client_new();
+    GSocketAddress *address =
+        g_unix_socket_address_new(state->ipc);
+    GSocketConnection *connection =
+        g_socket_client_connect(client,
+                                G_SOCKET_CONNECTABLE(address),
+                                NULL, &error);
+    g_object_unref(address);
+    if (connection != NULL) {
+        GOutputStream *output = g_io_stream_get_output_stream(
+            G_IO_STREAM(connection));
+        char request[4096];
+        snprintf(request, sizeof(request), "%s\n", command);
+        g_output_stream_write_all(output, request, strlen(request),
+                                  NULL, NULL, NULL);
+        g_object_unref(connection);
+    }
+    g_object_unref(client);
+    g_clear_error(&error);
 }
 
 static void play_clicked(GtkButton *button, gpointer data)
@@ -36,12 +53,42 @@ static void play_clicked(GtkButton *button, gpointer data)
     const char *path = g_object_get_data(G_OBJECT(row), "music-path");
     if (path == NULL) return;
     gtk_label_set_text(GTK_LABEL(state->title), path);
-    char command[4096];
-    snprintf(command, sizeof(command),
-             "/usr/bin/mpv --no-video --really-quiet --input-ipc-server=%s "
-             "--idle=yes --force-window=no %s",
-             state->ipc, path);
-    g_spawn_command_line_async(command, NULL);
+    char title_command[4096];
+    char *argv_probe[] = {
+        "/usr/bin/ffprobe", "-v", "error",
+        "-show_entries", "format=duration:format_tags=title,artist",
+        "-of", "default=nw=1", (char *)path, NULL
+    };
+    GError *probe_error = NULL;
+    gchar *probe_output = NULL;
+    if (g_spawn_sync(NULL, argv_probe, NULL, G_SPAWN_SEARCH_PATH,
+                     NULL, NULL, &probe_output, NULL, NULL,
+                     &probe_error)) {
+        char *title = strstr(probe_output != NULL ? probe_output : "", "title=");
+        char *artist = strstr(probe_output != NULL ? probe_output : "", "artist=");
+        if (title != NULL) {
+            title += 6;
+            title[strcspn(title, "\r\n")] = '\0';
+            gtk_label_set_text(GTK_LABEL(state->title), title);
+        }
+        if (artist != NULL) {
+            artist += 7;
+            artist[strcspn(artist, "\r\n")] = '\0';
+            gtk_label_set_text(GTK_LABEL(state->artist), artist);
+        }
+    }
+    g_clear_error(&probe_error);
+    g_free(probe_output);
+    char ipc[4096];
+    snprintf(ipc, sizeof(ipc), "--input-ipc-server=%s", state->ipc);
+    char *argv[] = {
+        "/usr/bin/mpv", "--no-video", "--really-quiet", ipc,
+        "--idle=yes", "--force-window=no", (char *)path, NULL
+    };
+    GError *error = NULL;
+    g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH,
+                  NULL, NULL, NULL, &error);
+    g_clear_error(&error);
 }
 
 static void pause_clicked(GtkButton *button, gpointer data)
@@ -60,6 +107,18 @@ static void prev_clicked(GtkButton *button, gpointer data)
 {
     (void)button;
     mpv_command(data, "{ \"command\": [\"playlist-prev\"] }");
+}
+
+static void seek_changed(GtkRange *range, gpointer data)
+{
+    MusicState *state = data;
+    double position = gtk_range_get_value(range);
+    char command[256];
+    snprintf(command, sizeof(command),
+             "{ \"command\": [\"seek\", %.2f, \"absolute\"] }",
+             position);
+    mpv_command(state, command);
+    (void)range;
 }
 
 static void add_music_file(MusicState *state, const char *path)
@@ -119,6 +178,11 @@ static void music_activate(GtkApplication *application, gpointer data)
     state->progress = gtk_progress_bar_new();
     gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(state->progress), 0.0);
     gtk_box_append(GTK_BOX(root), state->progress);
+    state->seek = gtk_scale_new_with_range(
+        GTK_ORIENTATION_HORIZONTAL, 0.0, 3600.0, 1.0);
+    g_signal_connect(state->seek, "value-changed",
+                     G_CALLBACK(seek_changed), state);
+    gtk_box_append(GTK_BOX(root), state->seek);
     GtkWidget *controls = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     GtkWidget *prev = gtk_button_new_with_label("Prev");
     GtkWidget *pause = gtk_button_new_with_label("Pause");

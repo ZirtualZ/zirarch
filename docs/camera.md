@@ -24,3 +24,15 @@ found in the live filesystem.
 No safe one-frame capture was proven. No Camera app preview/shutter was
 implemented. It needs a verified FIMC-IS pipeline, sensor setfile and
 firmware, plus a proven frame source and graphics format.
+
+## Live inventory
+
+`/dev/media0` exists. Live video nodes are Exynos FIMC-IS nodes:
+
+- video101/102: sensor sink/source
+- video110/111/112: 30s/30c/30p
+- video130/131/132: i0
+- video150/152: dis/scp
+
+`media-ctl` and `v4l2-ctl` are now part of prepared rootfs packages.
+A live frame read of video101 was hung and was stopped.
