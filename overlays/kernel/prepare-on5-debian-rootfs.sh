@@ -97,7 +97,7 @@ PACKAGES="sysvinit-core openrc elogind openssh-server ifupdown
 	at-spi2-core python3-pyatspi libatk-adaptor \
 	gsettings-desktop-schemas gir1.2-atspi-2.0 \
 	xterm kbd console-data zram-tools
-	ntpsec-ntpdate fake-hwclock util-linux-extra pcmanfm xclip scrot mpv alsa-utils ffmpeg v4l-utils \
+	ntpsec-ntpdate fake-hwclock util-linux-extra pcmanfm xclip scrot mpv alsa-utils ffmpeg v4l-utils media-ctl \
 	haveged e2fsprogs ca-certificates nano"
 
 chroot "$ROOT_DIR" /usr/bin/env \
@@ -182,6 +182,8 @@ install -m 755 "$KERNEL_DIR/boot-mode/zirarch-audio" \
 	"$ROOT_DIR/usr/bin/zirarch-audio"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-music" \
 	"$ROOT_DIR/usr/bin/zirarch-music"
+install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/fieldm-music" \
+	"$ROOT_DIR/usr/bin/fieldm-music"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-camera" \
 	"$ROOT_DIR/usr/bin/zirarch-camera"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-suspend.initd" \
@@ -196,8 +198,6 @@ install -m 755 "$KERNEL_DIR/fbconsole/screen-console.initd" \
 	"$ROOT_DIR/etc/init.d/screen-console"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-boot-mode.initd" \
 	"$ROOT_DIR/etc/init.d/zirarch-boot-mode"
-install -m 755 "$KERNEL_DIR/boot-mode/zirarch-rndis.initd" \
-	"$ROOT_DIR/etc/init.d/zirarch-rndis"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-rndis.initd" \
 	"$ROOT_DIR/etc/init.d/zirarch-rndis"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-boot-mode" \
@@ -584,7 +584,7 @@ for runlevel in $(find "$ROOT_DIR/etc/runlevels" -mindepth 1 -maxdepth 1 \
 	chroot "$ROOT_DIR" /sbin/rc-update del udev-trigger "$runlevel" 2>/dev/null || true
 	chroot "$ROOT_DIR" /sbin/rc-update del fsck "$runlevel" 2>/dev/null || true
 done
-for service in zirarch-rndis dbus zramswap \
+for service in zirarch-rndis dbus zirarch-x11-refresh zramswap \
 	zirarch-clock-sync zirarch-sshd wifi-link \
 	wpa-supplicant-zirarch zirarch-boot-mode zirarch-battery \
 	zirarch-haveged zirarch-clock zirarch-suspend zirarch-alarm elogind; do
