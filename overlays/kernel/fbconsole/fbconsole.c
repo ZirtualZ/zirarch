@@ -809,10 +809,9 @@ static void format_post_line(char *line, char *formatted, size_t length)
 	if (!strcmp(label, "Battery")) {
 		char *capacity = strstr(detail, "capacity=");
 		if (capacity) {
-			snprintf(detail, sizeof(detail), "%.8s",
-				capacity + strlen("capacity="));
-			snprintf(detail + strlen(detail),
-				sizeof(detail) - strlen(detail), "%%");
+			int percent = 0;
+			if (sscanf(capacity + strlen("capacity="), "%d", &percent) == 1)
+				snprintf(detail, sizeof(detail), "%d%%", percent);
 		}
 	}
 	if (!strcmp(label, "Sensors")) {

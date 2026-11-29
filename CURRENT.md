@@ -11,6 +11,9 @@ The `fsck` service is removed from every OpenRC runlevel.
 FieldM is the default graphical boot mode. `/run/zirarch-boot-mode` is created
 with `gui` unless it already contains an explicit boot mode.
 
+The DECON refresh service is required for the panel. The live boot timing is
+currently about 15 s for `boot_mode_start` and 23 s for `fieldm_start`.
+
 ## RNDIS SSH
 
 Root SSH allows public-key login and password login.

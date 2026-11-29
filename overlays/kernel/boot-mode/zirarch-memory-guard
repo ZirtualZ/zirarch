@@ -1,0 +1,52 @@
+#!/bin/sh
+set -u
+
+LOG=/var/log/zirarch-memory.log
+mkdir -p /var/log
+
+while :; do
+	memtotal=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+	memavail=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+	swaptotal=$(awk '/^SwapTotal:/ {print $2}' /proc/meminfo)
+	swapfree=$(awk '/^SwapFree:/ {print $2}' /proc/meminfo)
+	case "$memtotal:$memavail:$swaptotal:$swapfree" in
+		''|*[!0-9:]*) sleep 1; continue ;;
+	esac
+	available=$((memavail + swapfree))
+	total=$((memtotal + swaptotal))
+	threshold=$((total / 10))
+	if [ "$available" -ge "$threshold" ]; then
+		sleep 1
+		continue
+	fi
+
+	best_pid=
+	best_rss=0
+	best_comm=
+	for proc in /proc/[0-9]*; do
+		pid=${proc#/proc/}
+		comm=$(sed -n 's/^Name:[[:space:]]*//p' "$proc/status" 2>/dev/null)
+		rss=$(awk '/^VmRSS:/ {print $2}' "$proc/status" 2>/dev/null)
+		case "$rss" in ''|*[!0-9]*) rss=0 ;; esac
+		case "$comm" in
+			Xorg|simple-desktop|fieldm-keys|fieldm-kbd|fieldm-imd|matchbox-window-manager|sshd|sshd-session|dbus-daemon|haveged|zirarch-sshd|zirarch-x11-refresh)
+				continue ;;
+		esac
+		if [ "$rss" -gt "$best_rss" ]; then
+			best_pid=$pid
+			best_rss=$rss
+			best_comm=$comm
+		fi
+	done
+	if [ -n "$best_pid" ]; then
+		[ "$best_rss" -gt 0 ] || { sleep 1; continue; }
+		/usr/bin/fieldm-notify "Closed $best_comm: out of memory" >/dev/null 2>&1 || true
+		printf '[%s] closed pid=%s comm=%s rss_kib=%s MemAvailable=%s SwapFree=%s\n' \
+			"$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+			"$best_pid" "$best_comm" "$best_rss" "$memavail" "$swapfree" >>"$LOG"
+		kill -TERM "$best_pid" 2>/dev/null || true
+		sleep 2
+		kill -KILL "$best_pid" 2>/dev/null || true
+	fi
+	sleep 1
+done

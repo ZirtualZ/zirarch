@@ -54,6 +54,18 @@ Environment overrides:
 CROSS_COMPILE=/path/to/arm-eabi- JOBS=8 ./build.sh
 ```
 
+## Live rebuild and SSH
+
+Edit sources on the host, copy and build only changed FieldM/native pieces on
+the phone over RNDIS:
+
+```sh
+ssh -i ~/.ssh/zirarch_ed25519 root@192.168.7.2
+```
+
+The boot/FieldM/SSHD recovery path must remain live; never flash BOOT/SYSTEM
+or write partitions unless a separate, explicit confirmation is given.
+
 The historical ARM EABI 4.8 toolchain is pinned by `bootstrap.sh`; newer
 toolchains are not compatible with every downstream kernel component.
 

@@ -831,10 +831,16 @@ static gboolean battery_refresh_table(gpointer data)
         fscanf(file, "%63s", brightness);
         fclose(file);
     }
+    char freq_text[32] = "unknown";
+    char *freq_end;
+    long freq_khz = strtol(max_freq, &freq_end, 10);
+    if (freq_khz > 0)
+        snprintf(freq_text, sizeof(freq_text),
+                 "%.0f MHz", freq_khz / 1000.0);
     snprintf(table, sizeof(table),
-             "Cores: %s %s %s %s\nGovernor: %s\nMax freq: %s Hz\nBrightness: %s",
+             "Cores: %s %s %s %s\nGovernor: %s\nMax freq: %s\nBrightness: %s",
              cores[0], cores[1], cores[2], cores[3],
-             governor, max_freq, brightness);
+             governor, freq_text, brightness);
     gtk_label_set_text(label, table);
     return G_SOURCE_REMOVE;
 }
@@ -908,10 +914,21 @@ static GtkWidget *battery_page(void)
             file = fopen(path, "r");
             if (file != NULL) { fgets(temperature, sizeof(temperature), file); fclose(file); }
             char text[320];
+            char voltage_text[32] = "unknown";
+            char temperature_text[32] = "unknown";
+            char *end;
+            long uv = strtol(g_strstrip(voltage), &end, 10);
+            long deci = strtol(g_strstrip(temperature), &end, 10);
+            if (uv > 0)
+                snprintf(voltage_text, sizeof(voltage_text),
+                         "%.2f V", uv / 1000000.0);
+            if (deci != 0)
+                snprintf(temperature_text, sizeof(temperature_text),
+                         "%.1f °C", deci / 10.0);
             snprintf(text, sizeof(text),
-                     "%s%% — %s\nVoltage: %s uV\nTemperature: %s deci-C",
+                     "%s%% — %s\nVoltage: %s\nTemperature: %s",
                      g_strstrip(capacity), g_strstrip(status),
-                     g_strstrip(voltage), g_strstrip(temperature));
+                     voltage_text, temperature_text);
             gtk_box_append(GTK_BOX(page), gtk_label_new(text));
             found = TRUE;
         }
@@ -991,10 +1008,16 @@ static GtkWidget *battery_page(void)
         fscanf(file, "%63s", current_brightness);
         fclose(file);
     }
+    char freq_text[32] = "unknown";
+    char *freq_end;
+    long freq_khz = strtol(max_freq, &freq_end, 10);
+    if (freq_khz > 0)
+        snprintf(freq_text, sizeof(freq_text),
+                 "%.0f MHz", freq_khz / 1000.0);
     snprintf(table, sizeof(table),
-             "Cores: %s %s %s %s\nGovernor: %s\nMax freq: %s Hz\nBrightness: %s",
+             "Cores: %s %s %s %s\nGovernor: %s\nMax freq: %s\nBrightness: %s",
              cores[0], cores[1], cores[2], cores[3],
-             governor, max_freq, current_brightness);
+             governor, freq_text, current_brightness);
     GtkWidget *table_label = gtk_label_new(table);
     gtk_label_set_xalign(GTK_LABEL(table_label), 0.0f);
     g_object_set_data(G_OBJECT(normal), "battery-table", table_label);

@@ -5,7 +5,7 @@
 4. Battery modes tested live through sysfs: Normal 0-2, Medium 0-1, Extreme 0; Medium/Extreme use `userspace` fallback because 3.10 lacks conservative/powersave.
 5. Settings > Battery buttons and live readback table are implemented; screenshot: `screenshots/battery-modes.png`.
 6. Quick settings power tile is implemented and screenshot: `screenshots/quick-settings.png`; automated click cycling of medium->extreme remained unverified.
-7. Browser/lock stale-process cause was identified and test PIDs removed; no image or partition write was performed.
+7. Browser/lock stale-process cause fixed; OOM guard prefers WebKit/app processes, but Discord reboot risk remains hardware/pressure untested.
 8. Remaining hardware-interactive checks: audio, vibration, sensors, cameras and 30-minute drain samples are untested.
 9. A cold-boot timing sample and rebuilt-image boot test are untested; no log_buf_len or cursor cmdline change was applied.
-10. RNDIS reboot reconnect passed. RNDIS route and earSmart file candidates added; PCM playback/record remains NOT HEARD/untested. GTK4 Music app installed with test WAV files; Camera frame unproven. Suspend remains off/untested.
+10. RNDIS reboot reconnect passed. Display refresh and haveged restored; speaker/MPv and mic playback remained NOT HEARD/untested. Camera frame unproven. Suspend remains off/untested.

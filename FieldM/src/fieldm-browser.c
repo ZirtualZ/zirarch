@@ -342,12 +342,12 @@ int main(int argc, char **argv)
     gtk_widget_set_margin_end(bar, 4);
     gtk_widget_set_margin_top(bar, 4);
     gtk_widget_set_margin_bottom(bar, 4);
-    GtkWidget *back = gtk_button_new_with_label("Back");
-    GtkWidget *forward = gtk_button_new_with_label("Forward");
+    GtkWidget *back = gtk_button_new_with_label("\u2039");
+    GtkWidget *forward = gtk_button_new_with_label("\u203a");
     state->url = gtk_entry_new();
     gtk_widget_set_hexpand(state->url, TRUE);
-    state->reload_stop = gtk_button_new_with_label("Reload");
-    GtkWidget *menu = gtk_button_new_with_label("Menu");
+    state->reload_stop = gtk_button_new_with_label("\u21bb");
+    GtkWidget *menu = gtk_button_new_with_label("\u22ee");
     gtk_box_pack_start(GTK_BOX(bar), back, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(bar), forward, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(bar), state->url, TRUE, TRUE, 0);
@@ -359,12 +359,25 @@ int main(int argc, char **argv)
     gtk_progress_bar_set_show_text(GTK_PROGRESS_BAR(state->progress), FALSE);
     gtk_box_pack_start(GTK_BOX(root), state->progress, FALSE, FALSE, 0);
 
+    WebKitWebContext *context = webkit_web_context_get_default();
+    webkit_web_context_set_process_model(
+        context, WEBKIT_PROCESS_MODEL_SHARED_SECONDARY_PROCESS);
+    webkit_web_context_set_cache_model(
+        context, WEBKIT_CACHE_MODEL_DOCUMENT_VIEWER);
+    WebKitMemoryPressureSettings *pressure =
+        webkit_memory_pressure_settings_new();
+    webkit_memory_pressure_settings_set_memory_limit(pressure, 450);
+    webkit_memory_pressure_settings_set_conservative_threshold(pressure, 0.50);
+    webkit_memory_pressure_settings_set_kill_threshold(pressure, 0.80);
+    webkit_website_data_manager_set_memory_pressure_settings(pressure);
+    webkit_memory_pressure_settings_free(pressure);
     state->web = WEBKIT_WEB_VIEW(webkit_web_view_new());
     gtk_box_pack_start(GTK_BOX(root), GTK_WIDGET(state->web), TRUE, TRUE, 0);
     gtk_container_add(GTK_CONTAINER(state->window), root);
 
     WebKitSettings *settings = webkit_web_view_get_settings(state->web);
     webkit_settings_set_enable_javascript(settings, TRUE);
+    webkit_settings_set_enable_page_cache(settings, FALSE);
     webkit_settings_set_zoom_text_only(settings, FALSE);
 #ifdef WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER
     webkit_settings_set_hardware_acceleration_policy(

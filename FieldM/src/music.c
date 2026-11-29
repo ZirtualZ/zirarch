@@ -53,7 +53,6 @@ static void play_clicked(GtkButton *button, gpointer data)
     const char *path = g_object_get_data(G_OBJECT(row), "music-path");
     if (path == NULL) return;
     gtk_label_set_text(GTK_LABEL(state->title), path);
-    char title_command[4096];
     char *argv_probe[] = {
         "/usr/bin/ffprobe", "-v", "error",
         "-show_entries", "format=duration:format_tags=title,artist",

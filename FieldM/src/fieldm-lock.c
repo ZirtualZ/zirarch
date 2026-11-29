@@ -77,15 +77,6 @@ static gboolean update_lock(gpointer data)
     return G_SOURCE_CONTINUE;
 }
 
-static void unlock_clicked(GtkButton *button, gpointer data)
-{
-    FILE *file;
-    (void)button;
-    file = fopen("/run/fieldm-unlock-request", "w");
-    if (file != NULL) fclose(file);
-    gtk_widget_destroy(GTK_WIDGET(data));
-}
-
 int main(int argc, char **argv)
 {
     gtk_init(&argc, &argv);
@@ -125,16 +116,15 @@ int main(int argc, char **argv)
                                 "lock-clock");
     date_label = gtk_label_new("");
     battery_label = gtk_label_new("");
-    GtkWidget *unlock = gtk_button_new_with_label(
+    GtkWidget *unlock = gtk_label_new(
         "Swipe up / press Home to unlock");
-    gtk_widget_set_size_request(unlock, 620, 96);
+    gtk_label_set_xalign(GTK_LABEL(unlock), 0.5f);
     gtk_box_pack_start(GTK_BOX(root), clock_label, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(root), date_label, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(root), battery_label, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(root), unlock, FALSE, FALSE, 0);
     gtk_container_add(GTK_CONTAINER(window), root);
 
-    g_signal_connect(unlock, "clicked", G_CALLBACK(unlock_clicked), window);
     g_signal_connect(window, "destroy", G_CALLBACK(gtk_main_quit), NULL);
     update_lock(NULL);
     g_timeout_add_seconds(30, update_lock, NULL);

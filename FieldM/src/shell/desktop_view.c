@@ -725,6 +725,50 @@ static int recents_has_window_type(Display *display, Window client,
     return found;
 }
 
+static char *recents_net_name(Display *display, Window client)
+{
+    Atom atom = XInternAtom(display, "_NET_WM_NAME", False);
+    Atom utf8 = XInternAtom(display, "UTF8_STRING", False);
+    Atom actual_type;
+    int actual_format;
+    unsigned long count, bytes_after;
+    unsigned char *value = NULL;
+    char *name = NULL;
+    if (XGetWindowProperty(display, client, atom, 0, 1024, False, utf8,
+                           &actual_type, &actual_format, &count, &bytes_after,
+                           &value) == Success &&
+        value != NULL && count > 0) {
+        name = g_strdup((char *)value);
+        g_strstrip(name);
+        XFree(value);
+        return name;
+    }
+    if (value != NULL) XFree(value);
+    XFetchName(display, client, &name);
+    if (name != NULL) g_strstrip(name);
+    return name;
+}
+
+static char *recents_app_name(const XClassHint *class_hint)
+{
+    const char *value = class_hint->res_name;
+    if (value == NULL || value[0] == '\0')
+        value = class_hint->res_class;
+    if (value == NULL || value[0] == '\0')
+        return g_strdup("App");
+    if (strstr(value, "fieldm-browser") != NULL)
+        return g_strdup("Browser");
+    if (strstr(value, "pcmanfm") != NULL)
+        return g_strdup("PCMan File Manager");
+    if (strstr(value, "xterm") != NULL)
+        return g_strdup("Terminal");
+    if (strstr(value, "fieldm-music") != NULL)
+        return g_strdup("Music");
+    if (strstr(value, "clock") != NULL)
+        return g_strdup("Clock");
+    return g_strdup(value);
+}
+
 static int recents_is_shell_class(const XClassHint *class_hint)
 {
     static const char *const shell_names[] = {
@@ -837,24 +881,10 @@ void recents_open(ShellState *state)
             }
             continue;
         }
-        char *title_property = NULL;
-        char *title = NULL;
-        XFetchName(state->xdisplay, client, &title_property);
-        if (title_property != NULL) {
-            g_strstrip(title_property);
-            if (title_property[0] != '\0') title = g_strdup(title_property);
-            XFree(title_property);
-            title_property = NULL;
-        }
+        char *title = recents_net_name(state->xdisplay, client);
         char *app_name = NULL;
         if (have_class) {
-            const char *fallback = class_hint.res_name;
-            if (fallback == NULL || fallback[0] == '\0') {
-                fallback = class_hint.res_class;
-            }
-            if (fallback != NULL && fallback[0] != '\0') {
-                app_name = g_strdup(fallback);
-            }
+            app_name = recents_app_name(&class_hint);
         }
         if (app_name == NULL) app_name = g_strdup("App");
         if (title == NULL) title = g_strdup(app_name);
@@ -949,14 +979,6 @@ static void quick_keyboard_clicked(GtkButton *button, gpointer data)
     (void)button; (void)data;
 }
 
-static void quick_gear_clicked(GtkButton *button, gpointer data)
-{
-    ShellState *state = data;
-    quick_settings_close(state);
-    settings_open(state);
-    (void)button;
-}
-
 static void quick_theme_clicked(GtkButton *button, gpointer data)
 {
     ShellState *state = data;
@@ -1026,7 +1048,6 @@ static GtkWidget *make_quick_settings(ShellState *state)
     gtk_grid_set_column_spacing(GTK_GRID(tiles), 12);
     GtkWidget *wifi = gtk_button_new_with_label("Wi-Fi\nSettings");
     GtkWidget *keyboard = gtk_button_new_with_label("Keyboard\nShow / hide");
-    GtkWidget *gear = gtk_button_new_with_label("Settings");
     GtkWidget *theme = gtk_button_new_with_label(
         state->dark_theme ? "Theme\nDark" : "Theme\nLight");
     char power_mode[32] = "normal";
@@ -1043,18 +1064,15 @@ static GtkWidget *make_quick_settings(ShellState *state)
     GtkWidget *power = gtk_button_new_with_label(power_label);
     gtk_widget_set_size_request(wifi, 150, 104);
     gtk_widget_set_size_request(keyboard, 150, 104);
-    gtk_widget_set_size_request(gear, 150, 104);
     gtk_widget_set_size_request(theme, 150, 104);
     gtk_widget_set_size_request(power, 150, 104);
     gtk_grid_attach(GTK_GRID(tiles), wifi, 0, 0, 1, 1);
     gtk_grid_attach(GTK_GRID(tiles), keyboard, 1, 0, 1, 1);
-    gtk_grid_attach(GTK_GRID(tiles), gear, 2, 0, 1, 1);
-    gtk_grid_attach(GTK_GRID(tiles), theme, 3, 0, 1, 1);
-    gtk_grid_attach(GTK_GRID(tiles), power, 0, 1, 1, 1);
+    gtk_grid_attach(GTK_GRID(tiles), theme, 2, 0, 1, 1);
+    gtk_grid_attach(GTK_GRID(tiles), power, 3, 0, 1, 1);
     g_signal_connect(wifi, "clicked", G_CALLBACK(quick_wifi_clicked), state);
     g_signal_connect(keyboard, "clicked",
                      G_CALLBACK(quick_keyboard_clicked), state);
-    g_signal_connect(gear, "clicked", G_CALLBACK(quick_gear_clicked), state);
     g_signal_connect(theme, "clicked", G_CALLBACK(quick_theme_clicked), state);
     g_signal_connect(power, "clicked", G_CALLBACK(quick_power_clicked), state);
     gtk_box_append(GTK_BOX(page), tiles);
@@ -1146,6 +1164,7 @@ static GtkWidget *make_home_page(ShellState *state)
     gtk_box_append(GTK_BOX(dock), make_shortcut(
         state, SHELL_ACTION_APPS, "Apps", NULL));
     gtk_box_append(GTK_BOX(page), dock);
+    status_refresh(state);
     GtkGesture *swipe = gtk_gesture_swipe_new();
     g_signal_connect(swipe, "swipe", G_CALLBACK(home_swiped), state);
     gtk_widget_add_controller(page, GTK_EVENT_CONTROLLER(swipe));

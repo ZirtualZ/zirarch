@@ -1,0 +1,12 @@
+#!/sbin/openrc-run
+
+description="Zirarch low-memory app guard"
+command="/usr/bin/zirarch-memory-guard"
+command_background=true
+pidfile="/run/zirarch-memory-guard.pid"
+
+depend()
+{
+	after zirarch-boot-mode
+	before fieldm-keys
+}

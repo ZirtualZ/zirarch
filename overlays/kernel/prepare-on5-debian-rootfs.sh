@@ -213,6 +213,10 @@ install -m 755 "$KERNEL_DIR/boot-mode/zirarch-boot-mode.initd" \
 	"$ROOT_DIR/etc/init.d/zirarch-boot-mode"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-rndis.initd" \
 	"$ROOT_DIR/etc/init.d/zirarch-rndis"
+install -m 755 "$KERNEL_DIR/boot-mode/zirarch-memory-guard" \
+	"$ROOT_DIR/usr/bin/zirarch-memory-guard"
+install -m 755 "$KERNEL_DIR/boot-mode/zirarch-memory-guard.initd" \
+	"$ROOT_DIR/etc/init.d/zirarch-memory-guard"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-boot-mode" \
 	"$ROOT_DIR/usr/bin/zirarch-boot-mode"
 cp -a "$KERNEL_DIR/boot-mode/zirarch-volume-down.c" \
@@ -602,7 +606,7 @@ for runlevel in $(find "$ROOT_DIR/etc/runlevels" -mindepth 1 -maxdepth 1 \
 	chroot "$ROOT_DIR" /sbin/rc-update del udev-trigger "$runlevel" 2>/dev/null || true
 	chroot "$ROOT_DIR" /sbin/rc-update del fsck "$runlevel" 2>/dev/null || true
 done
-for service in zirarch-rndis dbus zirarch-x11-refresh zirarch-jack zramswap \
+for service in zirarch-rndis dbus zirarch-x11-refresh zirarch-jack zirarch-memory-guard zramswap \
 	zirarch-clock-sync zirarch-sshd wifi-link \
 	wpa-supplicant-zirarch zirarch-boot-mode zirarch-battery \
 	zirarch-haveged zirarch-clock zirarch-suspend zirarch-alarm elogind; do
