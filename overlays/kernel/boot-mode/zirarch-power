@@ -70,24 +70,10 @@ set_core_online()
 
 set_cpufreq()
 {
-	governor=$1
-	ratio=$2
+	ratio=$1
 	cpufreq=/sys/devices/system/cpu/cpu0/cpufreq
-	available=
-	[ -r "$cpufreq/scaling_available_governors" ] &&
-		available=$(cat "$cpufreq/scaling_available_governors")
-	case " $available " in
-		*" $governor "*)
-			printf '%s\n' "$governor" > "$cpufreq/scaling_governor" 2>/dev/null || :
-			;;
-		*)
-			case " $available " in
-				*" userspace "*)
-					printf '%s\n' userspace > "$cpufreq/scaling_governor" 2>/dev/null || :
-					;;
-			esac
-			;;
-	esac
+	# Keep the kernel's normal governor (interactive on this phone).
+	# Medium and Extreme only lower scaling_max_freq.
 	if [ "$ratio" -gt 0 ] &&
 	   [ -r "$cpufreq/cpuinfo_max_freq" ] &&
 	   [ -w "$cpufreq/scaling_max_freq" ]; then
@@ -95,8 +81,6 @@ set_cpufreq()
 		case "$max" in ''|*[!0-9]*) return ;; esac
 		limit=$((max * ratio / 100))
 		printf '%s\n' "$limit" > "$cpufreq/scaling_max_freq" 2>/dev/null || :
-		[ -w "$cpufreq/scaling_setspeed" ] &&
-			printf '%s\n' "$limit" > "$cpufreq/scaling_setspeed" 2>/dev/null || :
 	fi
 }
 
@@ -135,7 +119,7 @@ medium)
 	set_core_online 1 1
 	set_core_online 2 0
 	set_core_online 3 0
-	set_cpufreq conservative 70
+	set_cpufreq 70
 	set_brightness_percent 50
 	command -v iw >/dev/null 2>&1 &&
 		iw dev wlan0 set power_save on >/dev/null 2>&1 || :
@@ -144,7 +128,7 @@ extreme)
 	set_core_online 1 0
 	set_core_online 2 0
 	set_core_online 3 0
-	set_cpufreq powersave 50
+	set_cpufreq 50
 	set_brightness_percent 15
 	command -v iw >/dev/null 2>&1 &&
 		iw dev wlan0 set power_save on >/dev/null 2>&1 || :

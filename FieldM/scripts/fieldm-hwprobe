@@ -114,7 +114,10 @@ probe_battery()
 		capacity=$(read_trim "$supply/capacity")
 		status=$(read_trim "$supply/status")
 		voltage=$(read_trim "$supply/voltage_now")
-		emit battery PASS Battery "$supply capacity=${capacity:-unknown}% status=${status:-unknown} voltage=${voltage:-unknown}"
+		temp=
+		[ -r "$supply/temp" ] &&
+			temp=$(read_trim "$supply/temp")
+		emit battery PASS Battery "$supply capacity=${capacity:-unknown}% status=${status:-unknown} voltage_uv=${voltage:-unknown} temp_deci_c=${temp:-unknown}"
 		return
 	done
 	emit battery "NOT FOUND" Battery "no power_supply Battery entry"

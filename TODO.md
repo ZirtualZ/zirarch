@@ -8,4 +8,4 @@
 7. Browser/lock stale-process cause fixed; OOM guard prefers WebKit/app processes, but Discord reboot risk remains hardware/pressure untested.
 8. Remaining hardware-interactive checks: audio, vibration, sensors, cameras and 30-minute drain samples are untested.
 9. A cold-boot timing sample and rebuilt-image boot test are untested; no log_buf_len or cursor cmdline change was applied.
-10. RNDIS reboot reconnect passed. Display refresh and haveged restored; speaker/MPv and mic playback remained NOT HEARD/untested. Camera frame unproven. Suspend remains off/untested.
+10. RNDIS reboot reconnect passed. Display refresh and haveged restored. 440 Hz speaker tone NOT HEARD at max; MPv/ALSA and mic playback untested due ENOTTY ioctl. Camera frame unproven. Suspend remains off/untested.
