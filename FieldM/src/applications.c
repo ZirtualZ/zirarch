@@ -393,7 +393,8 @@ size_t applications_load(Application *applications, size_t capacity)
             applications[i].pinned =
                 strcasecmp(applications[i].name, "Terminal") == 0 ||
                 strcasecmp(applications[i].name, "Files") == 0 ||
-                strcasecmp(applications[i].name, "Browser") == 0;
+                strcasecmp(applications[i].name, "Browser") == 0 ||
+                strcmp(applications[i].desktop_id, "gate.desktop") == 0;
         }
     }
     return output_count;

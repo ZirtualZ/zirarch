@@ -11,3 +11,4 @@
 9. `/var/log/fieldm` is RAM-backed with symlinks; Xorg and component logs are available for recovery.
 10. Unrelated dirty build/screenshots and generated binaries in the repository are intentionally not committed.
 11. Zirarch Gate source, docs, and OpenRC/FieldM integration are implemented for simultaneous Wi-Fi client/AP mode without `ipset`. Live AP/STA firmware switching, hostapd, dnsmasq, portal behavior, and hotspot client testing remain untested. The Gate app, upstream scan, laptop hotspot connect, captive portal, per-device unlock/remove, normal Wi-Fi restoration, and USB SSH restoration remain unconfirmed.
+12. Gate is installed and pinned to the live FieldM homescreen catalog. The live app opens, the shell reports upstream Wi-Fi, and `gate.desktop` resolves to `fieldm-gate`; desktop tap/scan/start testing remains unconfirmed.
