@@ -21,7 +21,7 @@ mkdir -p "$WORK_DIR"
 [ -f "$BUSYBOX" ] ||
 	BUSYBOX_ONLY=1 "$KERNEL_DIR/build-on5-minimal.sh"
 
-for firmware in bcmdhd_sta.bin bcmdhd_apsta.bin nvram_net.txt; do
+for firmware in bcmdhd_sta.bin nvram_net.txt; do
 	[ -s "$WIFI_FIRMWARE_DIR/$firmware" ] || {
 		echo "missing stock Wi-Fi blob: $WIFI_FIRMWARE_DIR/$firmware" >&2
 		exit 1
@@ -62,7 +62,6 @@ file /init $INIT_SCRIPT 0755 0 0
 file /lib/firmware/audience-es804-fw.bin $DEVICE_FIRMWARE_DIR/audience-es804-fw.bin 0644 0 0
 file /lib/firmware/audience-es804-data.bin $DEVICE_FIRMWARE_DIR/audience-es804-data.bin 0644 0 0
 file /vendor/etc/wifi/bcmdhd_sta.bin $WIFI_FIRMWARE_DIR/bcmdhd_sta.bin 0644 0 0
-file /vendor/etc/wifi/bcmdhd_apsta.bin $WIFI_FIRMWARE_DIR/bcmdhd_apsta.bin 0644 0 0
 file /vendor/etc/wifi/nvram_net.txt $WIFI_FIRMWARE_DIR/nvram_net.txt 0644 0 0
 slink /bin/sh busybox 0755 0 0
 EOF

@@ -14,7 +14,7 @@ WIFI_FIRMWARE_DIR=${WIFI_FIRMWARE_DIR:-"$KERNEL_DIR/firmware/on5"}
 
 mkdir -p "$WORK_DIR"
 
-for firmware in bcmdhd_sta.bin bcmdhd_apsta.bin nvram_net.txt; do
+for firmware in bcmdhd_sta.bin nvram_net.txt; do
 	[ -s "$WIFI_FIRMWARE_DIR/$firmware" ] || {
 		echo "missing SM-G550T Wi-Fi firmware: $WIFI_FIRMWARE_DIR/$firmware" >&2
 		echo "extract it with kernel/extract-on5-wifi.sh" >&2
@@ -23,7 +23,6 @@ for firmware in bcmdhd_sta.bin bcmdhd_apsta.bin nvram_net.txt; do
 done
 for firmware in \
 	./vendor/etc/wifi/bcmdhd_sta.bin \
-	./vendor/etc/wifi/bcmdhd_apsta.bin \
 	./vendor/etc/wifi/nvram_net.txt
 do
 	tar -tzf "$ROOTFS_ARCHIVE" "$firmware" >/dev/null 2>&1 || {
@@ -58,7 +57,6 @@ nod /dev/null 0666 0 0 c 1 3
 file /bin/busybox $BUSYBOX 0755 0 0
 file /init $INIT_SCRIPT 0755 0 0
 file /vendor/etc/wifi/bcmdhd_sta.bin $WIFI_FIRMWARE_DIR/bcmdhd_sta.bin 0644 0 0
-file /vendor/etc/wifi/bcmdhd_apsta.bin $WIFI_FIRMWARE_DIR/bcmdhd_apsta.bin 0644 0 0
 file /vendor/etc/wifi/nvram_net.txt $WIFI_FIRMWARE_DIR/nvram_net.txt 0644 0 0
 slink /bin/sh busybox 0755 0 0
 EOF
