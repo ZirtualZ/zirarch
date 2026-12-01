@@ -2,16 +2,54 @@
 
 description="TTY or FieldM graphical boot selector"
 command="/usr/bin/zirarch-boot-mode"
-command_background=true
+supervisor=supervise-daemon
+respawn_delay=1
+respawn_period=60
 pidfile="/run/zirarch-boot-mode.pid"
 
 depend()
 {
 	need dbus fieldm-logs fieldm-bind-mounts
+	after zirarch-haveged
 	before usb-rndis zirarch-sshd
 }
 
-stop()
+start_pre()
+{
+	rc-service fieldm-keys stop >/dev/null 2>&1 || true
+	rc-service zirarch-x11-refresh stop >/dev/null 2>&1 || true
+	terminate_command "supervise-daemon fieldm-keys .*"
+	terminate_command "supervise-daemon zirarch-x11-refresh .*"
+	rm -f /run/fieldm-keys.pid /run/zirarch-x11-refresh.pid
+	pkill -TERM -x fieldm-keys 2>/dev/null || true
+	terminate_command "/usr/bin/zirarch-x11-refresh"
+	pkill -TERM -x fieldm-kbd 2>/dev/null || true
+	terminate_command "/usr/bin/python3 /usr/bin/fieldm-imd"
+	sleep 1
+	pkill -KILL -x fieldm-keys 2>/dev/null || true
+	kill_command "/usr/bin/zirarch-x11-refresh"
+	pkill -KILL -x fieldm-kbd 2>/dev/null || true
+	kill_command "/usr/bin/python3 /usr/bin/fieldm-imd"
+	kill_command "supervise-daemon fieldm-keys .*"
+	kill_command "supervise-daemon zirarch-x11-refresh .*"
+	return 0
+}
+
+terminate_command()
+{
+	pgrep -f "^$1$" 2>/dev/null | while read -r pid; do
+		kill -TERM "$pid" 2>/dev/null || true
+	done
+}
+
+kill_command()
+{
+	pgrep -f "^$1$" 2>/dev/null | while read -r pid; do
+		kill -KILL "$pid" 2>/dev/null || true
+	done
+}
+
+stop_post()
 {
 	rc-service buffyboard stop 2>/dev/null || true
 	start-stop-daemon --stop --pidfile /run/zirarch-tty1.pid 2>/dev/null || true
@@ -19,11 +57,17 @@ stop()
 	pkill -TERM -x simple-desktop 2>/dev/null || true
 	pkill -TERM -x matchbox-window-manager 2>/dev/null || true
 	pkill -TERM -x fieldm-kbd 2>/dev/null || true
+	terminate_command "/usr/bin/python3 /usr/bin/fieldm-imd"
+	pkill -TERM -x fieldm-keys 2>/dev/null || true
+	terminate_command "/usr/bin/zirarch-x11-refresh"
 	pkill -TERM -x Xorg 2>/dev/null || true
 	sleep 1
 	pkill -KILL -x simple-desktop 2>/dev/null || true
 	pkill -KILL -x matchbox-window-manager 2>/dev/null || true
 	pkill -KILL -x fieldm-kbd 2>/dev/null || true
+	kill_command "/usr/bin/python3 /usr/bin/fieldm-imd"
+	pkill -KILL -x fieldm-keys 2>/dev/null || true
+	kill_command "/usr/bin/zirarch-x11-refresh"
 	pkill -KILL -x Xorg 2>/dev/null || true
 	if [ -s /run/fieldm-desktop.pid ]; then
 		desktop_pid=$(cat /run/fieldm-desktop.pid)
@@ -54,4 +98,9 @@ stop()
 			kill -KILL "$session_pid" 2>/dev/null || true
 		fi
 	fi
+	rm -f /run/zirarch-boot-mode.pid \
+		/run/fieldm-desktop.pid \
+		/run/fieldm-keys.pid \
+		/run/zirarch-x11-refresh.pid
+	return 0
 }

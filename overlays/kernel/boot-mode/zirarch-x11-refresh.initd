@@ -5,10 +5,13 @@ description="Drive DECON refresh for the Xorg fbdev shadow framebuffer"
 # the DECON/panel needs FBIOPAN_DISPLAY to present each frame. Scrot/xwd
 # read X memory and can look correct even though the physical panel is dark.
 command="/usr/bin/zirarch-x11-refresh"
-command_background=true
+supervisor=supervise-daemon
+respawn_delay=1
+respawn_period=60
 pidfile="/run/zirarch-x11-refresh.pid"
 
 depend()
 {
-	after localmount fieldm-bind-mounts
+	need fieldm-logs
+	after localmount fieldm-bind-mounts zirarch-haveged
 }

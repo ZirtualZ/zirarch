@@ -76,7 +76,8 @@ stop_keyboard()
 {
 	if keyboard_pid; then
 		read -r pid < "$pidfile"
-		kill "$pid" 2>/dev/null || :
+		kill -HUP "$pid" 2>/dev/null || :
+		return 0
 	fi
 	rm -f "$pidfile"
 }

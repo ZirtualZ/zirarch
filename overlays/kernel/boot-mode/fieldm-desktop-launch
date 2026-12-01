@@ -24,10 +24,12 @@ rm -f /run/fieldm-keyboard/manual \
 	/run/fieldm-keyboard/terminal
 rm -f /run/fieldm-keyboard/hide-sequence
 
+rc-service fieldm-keys start >/dev/null 2>&1 || true
+
 (
 	sleep 1
 	/usr/bin/fieldm-keyboard warm >/dev/null 2>&1 || true
-	/usr/bin/fieldm-imd >/tmp/fieldm-imd.log 2>&1 &
+	/usr/bin/fieldm-imd >>/var/log/fieldm/fieldm-imd.log 2>&1 &
 ) &
 
 uptime=$(cut -d. -f1 /proc/uptime 2>/dev/null || printf unknown)

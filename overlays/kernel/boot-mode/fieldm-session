@@ -28,7 +28,26 @@ export MOZ_USE_ATSPI=1
 unset NO_AT_BRIDGE
 mkdir -p "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
+mkdir -p /var/log/fieldm
 dbus-uuidgen --ensure 2>/dev/null || :
+
+rc-service zirarch-x11-refresh stop >/dev/null 2>&1 || true
+rc-service fieldm-keys stop >/dev/null 2>&1 || true
+pgrep -f '^supervise-daemon fieldm-keys ' 2>/dev/null |
+	while read -r pid; do kill -TERM "$pid" 2>/dev/null || true; done
+pgrep -f '^supervise-daemon zirarch-x11-refresh ' 2>/dev/null |
+	while read -r pid; do kill -TERM "$pid" 2>/dev/null || true; done
+pkill -TERM -x fieldm-kbd 2>/dev/null || true
+pgrep -f '^/usr/bin/python3 /usr/bin/fieldm-imd$' 2>/dev/null |
+	while read -r pid; do kill -TERM "$pid" 2>/dev/null || true; done
+sleep 1
+pgrep -f '^supervise-daemon fieldm-keys ' 2>/dev/null |
+	while read -r pid; do kill -KILL "$pid" 2>/dev/null || true; done
+pgrep -f '^supervise-daemon zirarch-x11-refresh ' 2>/dev/null |
+	while read -r pid; do kill -KILL "$pid" 2>/dev/null || true; done
+pkill -KILL -x fieldm-kbd 2>/dev/null || true
+pgrep -f '^/usr/bin/python3 /usr/bin/fieldm-imd$' 2>/dev/null |
+	while read -r pid; do kill -KILL "$pid" 2>/dev/null || true; done
 
 if [ ! -x /usr/bin/simple-desktop ] &&
    [ ! -x /usr/local/bin/simple-desktop ]; then
@@ -81,4 +100,5 @@ exec dbus-run-session -- sh -c '
 EOF
 chmod 700 /root/.xinitrc
 
-exec startx /root/.xinitrc -- :0 vt1 -nolisten tcp
+exec startx /root/.xinitrc -- :0 vt1 -nolisten tcp \
+	-logfile /var/log/fieldm/Xorg.0.log

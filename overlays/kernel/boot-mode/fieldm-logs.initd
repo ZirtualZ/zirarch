@@ -16,7 +16,7 @@ start()
 		fieldm-hwtest; do
 		ln -sf "/var/log/fieldm/$log.log" "/var/log/$log.log" 2>/dev/null || :
 	done
-	[ -e /var/log/Xorg.0.log ] && mv /var/log/Xorg.0.log /var/log/fieldm/Xorg.0.log.prev 2>/dev/null || :
+	ln -sf /var/log/fieldm/Xorg.0.log /var/log/Xorg.0.log 2>/dev/null || :
 	[ -e /root/.xsession-errors ] && mv /root/.xsession-errors /var/log/fieldm/.xsession-errors.prev 2>/dev/null || :
 
 	for log in $(find /var/log/fieldm -maxdepth 1 -type f 2>/dev/null); do
