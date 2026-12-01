@@ -4,6 +4,7 @@ set -eu
 CONF=/etc/zirarch-gate/gate.conf
 STATE=/run/zirarch-gate
 RULE_TAG=zirarch-gate
+IPTABLES=${IPTABLES:-iptables-legacy}
 
 die() { echo "Gate: $*" >&2; exit 1; }
 
@@ -21,14 +22,14 @@ stop_gate()
 		case "$pid" in ''|*[!0-9]*) ;; *) kill "$pid" 2>/dev/null || true ;; esac
 	done
 
-	iptables -t nat -D PREROUTING -i ap0 -p udp --dport 53 -j REDIRECT --to-ports 53 2>/dev/null || true
-	iptables -t nat -D PREROUTING -i ap0 -p tcp --dport 53 -j REDIRECT --to-ports 53 2>/dev/null || true
-	iptables -D FORWARD -i ap0 -o wlan0 -j ACCEPT 2>/dev/null || true
-	iptables -D FORWARD -i wlan0 -o ap0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || true
-	iptables -t nat -D POSTROUTING -o wlan0 -j MASQUERADE 2>/dev/null || true
-	iptables -D FORWARD -i ap0 -p tcp --dport 853 -j REJECT 2>/dev/null || true
+	"$IPTABLES" -t nat -D PREROUTING -i ap0 -p udp --dport 53 -j REDIRECT --to-ports 53 2>/dev/null || true
+	"$IPTABLES" -t nat -D PREROUTING -i ap0 -p tcp --dport 53 -j REDIRECT --to-ports 53 2>/dev/null || true
+	"$IPTABLES" -D FORWARD -i ap0 -o wlan0 -j ACCEPT 2>/dev/null || true
+	"$IPTABLES" -D FORWARD -i wlan0 -o ap0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || true
+	"$IPTABLES" -t nat -D POSTROUTING -o wlan0 -j MASQUERADE 2>/dev/null || true
+	"$IPTABLES" -D FORWARD -i ap0 -p tcp --dport 853 -j REJECT 2>/dev/null || true
 	for ip in 1.1.1.1 1.0.0.1 8.8.8.8 8.8.4.4 9.9.9.9; do
-		iptables -D FORWARD -i ap0 -d "$ip" -j REJECT 2>/dev/null || true
+		"$IPTABLES" -D FORWARD -i ap0 -d "$ip" -j REJECT 2>/dev/null || true
 	done
 	sysctl -w net.ipv4.ip_forward=0 >/dev/null 2>&1 || true
 
@@ -77,6 +78,11 @@ start_gate()
 			unlock_duration) unlock_duration=$value ;;
 		esac
 	done < "$CONF"
+	if wpa_cli -i wlan0 status 2>/dev/null | grep -q '^wpa_state=COMPLETED'; then
+		connected_ssid=$(wpa_cli -i wlan0 status 2>/dev/null |
+			sed -n 's/^ssid=//p')
+		[ -n "$upstream_ssid" ] || upstream_ssid=$connected_ssid
+	fi
 	[ -n "$upstream_ssid" ] || die "upstream SSID is missing"
 	[ -n "$hotspot_ssid" ] || die "hotspot SSID is missing"
 	[ "${#hotspot_password}" -ge 8 ] || die "hotspot password must be at least 8 characters"
@@ -93,16 +99,23 @@ start_gate()
 		printf '{}\n' >/var/lib/zirarch-gate/devices.json
 	chmod 600 /var/lib/zirarch-gate/devices.json
 
-	wpa_cli -i wlan0 disconnect >/dev/null 2>&1 || true
-	if [ -n "$upstream_password" ]; then
-		/usr/bin/wifi connect "$upstream_ssid" "$upstream_password" ||
-			die "Upstream password wrong or the network could not be joined"
-	else
-		/usr/bin/wifi connect --open "$upstream_ssid" ||
-			die "Could not join the upstream network"
+	if ! wpa_cli -i wlan0 status 2>/dev/null | grep -q '^wpa_state=COMPLETED'; then
+		wpa_cli -i wlan0 disconnect >/dev/null 2>&1 || true
+		if [ -n "$upstream_password" ]; then
+			/usr/bin/wifi connect "$upstream_ssid" "$upstream_password" ||
+				die "Upstream password wrong or the network could not be joined"
+		else
+			/usr/bin/wifi connect --open "$upstream_ssid" ||
+				die "Could not join the upstream network"
+		fi
 	fi
 
-	frequency=$(iw dev wlan0 link 2>/dev/null | sed -n 's/^.*freq \([0-9]*\).*$/\1/p')
+	frequency=$(iw dev wlan0 link 2>/dev/null |
+		sed -n 's/^.*freq[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*$/\1/p' |
+		head -n 1)
+	[ -n "$frequency" ] ||
+		frequency=$(wpa_cli -i wlan0 status 2>/dev/null |
+			sed -n 's/^freq=//p')
 	if [ -n "$frequency" ]; then
 		if [ "$frequency" -ge 2412 ] && [ "$frequency" -le 2472 ]; then
 			channel=$(( (frequency - 2407) / 5 ))
@@ -155,14 +168,14 @@ EOF
 		die "Hotspot DHCP could not start"
 
 	sysctl -w net.ipv4.ip_forward=1 >/dev/null
-	iptables -t nat -A POSTROUTING -o wlan0 -j MASQUERADE
-	iptables -A FORWARD -i ap0 -o wlan0 -j ACCEPT
-	iptables -A FORWARD -i wlan0 -o ap0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-	iptables -t nat -A PREROUTING -i ap0 -p udp --dport 53 -j REDIRECT --to-ports 53
-	iptables -t nat -A PREROUTING -i ap0 -p tcp --dport 53 -j REDIRECT --to-ports 53
-	iptables -A FORWARD -i ap0 -p tcp --dport 853 -j REJECT
+	"$IPTABLES" -t nat -A POSTROUTING -o wlan0 -j MASQUERADE
+	"$IPTABLES" -A FORWARD -i ap0 -o wlan0 -j ACCEPT
+	"$IPTABLES" -A FORWARD -i wlan0 -o ap0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+	"$IPTABLES" -t nat -A PREROUTING -i ap0 -p udp --dport 53 -j REDIRECT --to-ports 53
+	"$IPTABLES" -t nat -A PREROUTING -i ap0 -p tcp --dport 53 -j REDIRECT --to-ports 53
+	"$IPTABLES" -A FORWARD -i ap0 -p tcp --dport 853 -j REJECT
 	for ip in 1.1.1.1 1.0.0.1 8.8.8.8 8.8.4.4 9.9.9.9; do
-		iptables -I FORWARD -i ap0 -d "$ip" -j REJECT
+		"$IPTABLES" -I FORWARD -i ap0 -d "$ip" -j REJECT
 	done
 
 	/usr/bin/zirarch-gate-dns >/var/log/zirarch-gate-dns.log 2>&1 &

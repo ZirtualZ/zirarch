@@ -25,6 +25,8 @@ static const char *const duration_values[] = {
     "15", "30", "60", "forever", NULL
 };
 
+static void set_default_config(GateState *state);
+
 static char *run_output(const char * const *argv)
 {
     gchar *stdout_text = NULL;
@@ -65,8 +67,11 @@ static void load_config(GateState *state)
     gchar *contents = NULL;
     if (!g_file_get_contents("/etc/zirarch-gate/gate.conf",
                               &contents, NULL, NULL)) {
+        set_default_config(state);
         return;
     }
+    int found_hotspot_name = 0;
+    int found_hotspot_password = 0;
     gchar **lines = g_strsplit(contents, "\n", -1);
     for (int i = 0; lines[i] != NULL; ++i) {
         char *equals = strchr(lines[i], '=');
@@ -82,8 +87,10 @@ static void load_config(GateState *state)
             gtk_editable_set_text(GTK_EDITABLE(state->password_entry), value);
         } else if (strcmp(key, "hotspot_ssid") == 0) {
             gtk_editable_set_text(GTK_EDITABLE(state->hotspot_entry), value);
+            found_hotspot_name = 1;
         } else if (strcmp(key, "hotspot_password") == 0) {
             gtk_editable_set_text(GTK_EDITABLE(state->hotspot_password), value);
+            found_hotspot_password = 1;
         } else if (strcmp(key, "unlock_duration") == 0) {
             guint count = g_strv_length((char **)duration_values);
             for (guint j = 0; j < count; ++j) {
@@ -96,6 +103,22 @@ static void load_config(GateState *state)
     }
     g_strfreev(lines);
     g_free(contents);
+    if (!found_hotspot_name) {
+        gtk_editable_set_text(GTK_EDITABLE(state->hotspot_entry),
+                              "Zirtualz-ON5");
+    }
+    if (!found_hotspot_password) {
+        gtk_editable_set_text(GTK_EDITABLE(state->hotspot_password),
+                              "Zirtualz");
+    }
+}
+
+static void set_default_config(GateState *state)
+{
+    gtk_editable_set_text(GTK_EDITABLE(state->hotspot_entry),
+                          "Zirtualz-ON5");
+    gtk_editable_set_text(GTK_EDITABLE(state->hotspot_password),
+                          "Zirtualz");
 }
 
 static gboolean refresh_status(gpointer data)
@@ -135,6 +158,13 @@ static void start_stop_clicked(GtkButton *button, gpointer data)
 {
     GateState *state = data;
     (void)button;
+    const char *hotspot_password =
+        gtk_editable_get_text(GTK_EDITABLE(state->hotspot_password));
+    if (g_utf8_strlen(hotspot_password, -1) < 8) {
+        gtk_label_set_text(GTK_LABEL(state->status),
+                           "Hotspot password must be at least 8 characters.");
+        return;
+    }
     save_config(state);
     const char *action = state->gate_running ? "stop" : "start";
     const char *const argv[] = {"/usr/bin/zirarch-gate-root", action, NULL};
