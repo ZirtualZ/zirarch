@@ -1,37 +1,118 @@
 # Audio routes and policy
 
-## Stock policy
+## Root cause
 
-The primary output profile is 48000 Hz, stereo, 16-bit/24-bit PCM on
-`AUDIO_DEVICE_OUT_EARPIECE|AUDIO_DEVICE_OUT_SPEAKER|AUDIO_DEVICE_OUT_ALL_SCO|AUDIO_DEVICE_OUT_WIRED_HEADSET|AUDIO_DEVICE_OUT_WIRED_HEADPHONE`.
-The fast output profile is 48000 Hz stereo 16-bit PCM.
+The Zirarch 3.10 kernel exposes the legacy 32-bit ALSA PCM ABI. Debian trixie
+armhf uses 64-bit `time_t`, so its normal alsa-lib client builds
+`struct snd_pcm_sync_ptr` with a 64-bit `snd_timespec`. That causes alsa-lib to
+issue the 64-bit `SNDRV_PCM_IOCTL_SYNC_PTR` value (the `/usr/include` 0x41
+direction/group with command 0x23, size 0x88). The phone kernel rejects that
+ioctl with `ENOTTY` ("Inappropriate ioctl for device"). Direct `aplay` and
+other normal alsa-lib applications fail at PCM open for the same reason.
 
-Inputs include 8000/11025/16000/22050/24000/32000/44100/48000 Hz,
-mono/stereo 16-bit PCM. The policy exposes:
+Tinyalsa is built from a pinned source revision in
+`prepare-on5-debian-rootfs.sh` with:
 
-- builtin mic
-- wired headset mic
-- back mic
-- third mic
-- voice call
-- Bluetooth SCO
-- remote submix/playback
+```sh
+CFLAGS="-O2 -D_TIME_BITS=32 -D_FILE_OFFSET_BITS=32 -I/usr/src/zirarch/tinyalsa/include"
+```
 
-## Stock mixer paths
+The 32-bit layouts produce the old 0x84-byte sync-pointer call accepted by the
+kernel. The image installs `tinyplay`, `tinymix`, `tinycap`, `tinypcminfo`, and
+`libtinyalsa` under `/usr/local`; no `LD_LIBRARY_PATH` is required.
 
-The stock reset sets:
+The stock XML does not select a user loudness for the output path, and the stock
+speaker setting is 3 out of 15. Routing with the old `zirarch-audio` script
+therefore left playback nearly silent even after PCM worked. The current script
+uses tinyalsa directly and restores a saved raw control value after every route.
 
-| Control | Reset |
-|---|---|
-| HP HP On | 0 |
-| EP EP On | 0 |
-| SPK SPK On | 0 |
-| MIC1 MIC1 On | 0 |
-| MIC2 MIC2 On | 0 |
-| MIC3 MIC3 On | 0 |
-| ADCL/ADCR MIC switches | 0 |
+## Output controls and routes
 
-Output routes:
+The live card is `Universal3475-I2S`. The output controls are:
+
+| Route | Tinyalsa control | Range |
+|---|---|---:|
+| speaker | `Speaker Volume` | 0-15 |
+| headphones | `Headphone Volume` | 0-63 |
+| earpiece | `Earphone Volume` | 0-15 |
+
+`zirarch-audio` persists one value per output in
+`/var/lib/zirarch/volume`, then restores the applicable value after expanding a
+stock XML route. The volume keys adjust the active control by one raw step, and
+zero mutes that output. The existing FieldM notification overlay reports the
+result.
+
+```sh
+zirarch-audio route speaker
+zirarch-audio up
+zirarch-audio down
+zirarch-audio status
+
+tinymix -D 0 get 'Speaker Volume'
+tinymix -D 0 set 'Speaker Volume' 15
+tinymix -D 0 contents
+```
+
+Aliases `headset`/`headphones` and `handset`/`earpiece` select the corresponding
+output. `zirarch-audio jack` chooses speaker or headphones from the h2w switch.
+
+## Playback
+
+The codec driver resets `Speaker Volume` to 3 when a PCM stream closes.
+`/usr/local/bin/tinyplay` is a wrapper around the real tinyalsa utility at
+`/usr/local/libexec/zirarch-tinyplay`; it reapplies the saved active-output
+volume after every successful or failed playback. Two back-to-back complete
+stream tests leave the full `tinymix contents` output unchanged.
+
+Working direct playback commands:
+
+```sh
+zirarch-audio route speaker
+tinymix -D 0 set 'Speaker Volume' 15
+tinyplay file.wav -D 0 -d 0
+```
+
+The audio file must use a supported 16-bit PCM format; 48000 Hz stereo is the
+tested media profile. The normal music player cannot use mpv's alsa output.
+Instead, `zirarch-mpv` asks mpv for a 48000 Hz stereo WAV stream on standard
+output and pipes it to tinyplay:
+
+```sh
+zirarch-mpv --really-quiet file.mp3
+zirarch-music list
+zirarch-music play /root/Music/file.mp3
+```
+
+FieldM's music UI launches `zirarch-mpv` with its IPC socket, so pause, seek,
+next, and previous remain mpv operations while PCM output bypasses alsa-lib.
+
+WebKit is linked to both GStreamer and the system `libasound`; browser audio
+still reaches the incompatible 64-bit-time alsa-lib path. It is therefore not
+available through this music-only bridge. Browser playback would require a
+separate alsa-lib build with `_TIME_BITS=32`, plus a runtime configuration for
+WebKit/GStreamer's ALSA sink.
+
+## Microphone
+
+The stock main-mic route is `dev-main-mic` (MIC1L/MIC1R). Capture and playback
+are tested at 48000 Hz, stereo, S16_LE:
+
+```sh
+zirarch-audio route main-mic
+tinycap /tmp/mic.wav -D 0 -d 0 -c 2 -r 48000 -b 16 -t 3
+zirarch-audio route speaker
+tinyplay /tmp/mic.wav -D 0 -d 0
+```
+
+The live test recorded 147456 frames (3.072 seconds) and played the WAV back
+without ioctl errors. Use the `dev-2nd-mic` stock path with
+`zirarch-audio route sub-mic` for the rear microphone.
+
+## Stock mixer policy
+
+The stock reset clears the output switches (`HP HP On`, `EP EP On`,
+`SPK SPK On`) and the MIC1/MIC2/MIC3 switches before each expanded route.
+`route-ap` enables the application mixer path:
 
 - `media-speaker`: `route-ap` plus `dev-speaker`
 - `media-handset`: `route-ap` plus `dev-handset`
@@ -39,51 +120,12 @@ Output routes:
 - `media-headphone`: `media-headset`
 - `media-speaker-headset`: `route-ap` plus `dev-speaker-headset`
 
-Input routes:
+Input paths:
 
 - `dev-main-mic`: MIC1L/MIC1R
 - `dev-2nd-mic`: MIC3L/MIC3R
 - `dev-dual-mic`: MIC1L and MIC3R
 - `dev-headset-mic`: MIC2L/MIC2R
 
-## Live controls
-
-Live card: `Universal3475-I2S`.
-
-Playback controls:
-
-- `Speaker` (0-15, live 3)
-- `Headphone` (0-63, live 57)
-- `Earphone` (0-15)
-- `DAC Gain` (0-151)
-- `SPK SPK On`, `EP EP On`, `HP HP On`
-- `AudioMixer CH1/CH2/CH3` selectors and route controls
-
-Live `amixer -c0 contents` exposes these controls. XML control names
-corresponding to the speaker/earpiece/headset output switches are present.
-The default playback command `speaker-test -D plughw:0,0 -c1 -t sine -l1`
-returns inappropriate ioctl for the card. `plughw:0,1/0,2/0,3/default` and
-44100/48000 WAV aplay tests also return inappropriate ioctl. Speaker tone:
-NOT HEARD.
-
-## EarSmart
-
-Live earSmart sysfs exists under `/sys/devices/virtual/earsmart/control`.
-The firmware candidates were copied to:
-
-- `/lib/firmware/audience-es804-fw.bin`
-- `/lib/firmware/audience-es804-data.bin`
-- `/lib/firmware/es305_fw.bin`
-- `/lib/firmware/es305_fw_bypass.bin`
-
-No live dmesg `request_firmware` name or loaded firmware version was
-confirmed. Status: earSmart firmware not proven loaded.
-
-## Mic test
-
-The stock main-mic route is `dev-main-mic`. Live `arecord` returned
-inappropriate ioctl, so mic playback: untested.
-
-Playback controls and routes are implemented in
-`/usr/bin/zirarch-audio` with stock XML expansion. PCM playback is still
-blocked by inappropriate ioctl on the live kernel codec.
+EarSmart firmware files are installed from the stock blobs under
+`/lib/firmware`; live firmware loading is hardware/driver controlled.
