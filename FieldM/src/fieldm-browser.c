@@ -222,16 +222,59 @@ static void loading_changed(WebKitWebView *web, GParamSpec *spec,
                          webkit_web_view_is_loading(web) ? "Stop" : "Reload");
 }
 
-static void notify_download(WebKitDownload *download, BrowserState *state)
+static char *download_name(WebKitDownload *download)
 {
-    char *message = g_strdup_printf("Download started: %s",
-                                    "file");
-    g_spawn_command_line_async(
-        g_strdup_printf("/usr/bin/fieldm-notify %s",
-                        message != NULL ? message : "download"),
-        NULL);
+    const char *destination =
+        webkit_download_get_destination(download);
+    char *filename = NULL;
+    if (destination != NULL) {
+        char *path = g_filename_from_uri(destination, NULL, NULL);
+        if (path != NULL) {
+            filename = g_path_get_basename(path);
+            g_free(path);
+        }
+    }
+    if (filename == NULL || filename[0] == '\0') {
+        WebKitURIResponse *response =
+            webkit_download_get_response(download);
+        const char *suggested =
+            response != NULL
+            ? webkit_uri_response_get_suggested_filename(response)
+            : NULL;
+        g_free(filename);
+        filename = g_strdup(suggested != NULL ? suggested : "download");
+    }
+    return filename;
+}
+
+static void notify_download(WebKitDownload *download,
+                            BrowserState *state, const char *phase)
+{
+    char *filename = download_name(download);
+    char *message = g_strdup_printf("%s: %s",
+                                    phase, filename);
+    char *argv[] = {
+        "/usr/bin/fieldm-notify",
+        message,
+        NULL
+    };
+    g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH,
+                  NULL, NULL, NULL, NULL);
     g_free(message);
+    g_free(filename);
     (void)state;
+}
+
+static void download_finished(WebKitDownload *download, BrowserState *state)
+{
+    notify_download(download, state, "Download finished");
+}
+
+static void download_failed(WebKitDownload *download,
+                            GError *error, BrowserState *state)
+{
+    (void)error;
+    notify_download(download, state, "Download failed");
 }
 
 static void download_started(WebKitWebContext *context, WebKitDownload *download,
@@ -244,7 +287,11 @@ static void download_started(WebKitWebContext *context, WebKitDownload *download
              "file:///root/Downloads/download-%lu",
              (unsigned long)time(NULL));
     webkit_download_set_destination(download, path);
-    notify_download(download, state);
+    g_signal_connect(download, "finished",
+                     G_CALLBACK(download_finished), state);
+    g_signal_connect(download, "failed",
+                     G_CALLBACK(download_failed), state);
+    notify_download(download, state, "Download started");
 }
 
 static void desktop_action(BrowserState *state);
