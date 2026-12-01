@@ -1,5 +1,35 @@
 # Zirarch Gate
 
+## Runtime test report
+
+- Runtime APSTA swap was tested once over USB SSH. DHD loaded
+  `bcmdhd_apsta.live.bin` and dmesg confirmed:
+  `Firmware up: op_mode=0x0002` and
+  `Firmware version = ... (A1 SoftAP)`.
+- The test disconnected the upstream link during the firmware down/up swap.
+  The channel could not be detected afterward, so the test stopped with
+  `Hotspot can't share channel: upstream channel not detected`.
+- No phone reboot occurred. `zirarch-gate stop` restored
+  `bcmdhd_sta.bin`, reconnected `Hands Wifi`, and returned `wlan0` as managed
+  with the expected channel/frequency.
+- The earlier STA/P2P firmware hostapd run produced
+  `Failed to set channel (freq=2412): -16 (Device or resource busy)` while
+  `wlan0` remained connected. That state is now rejected by status.
+- APSTA and STA firmware blobs must remain in `/vendor/etc/wifi` on SYSTEM,
+  never in the BOOT initramfs. APSTA loading at boot caused a boot loop and
+  was reverted.
+- Hostapd status is considered enabled only when `hostapd_cli` reports
+  `state=ENABLED` and `iw` shows `ap0` as AP.
+- The random hotspot password is generated on first Start and stored mode 600
+  in `/etc/zirarch-gate/gate.conf`. It is not a source-controlled secret.
+
+**Untested / morning checks**
+- Whether the S20 FE sees `Zirtualz-ON5`.
+- The S20 FE can associate using the generated password.
+- Captive portal pop-up and per-device unlock behavior.
+- Hostapd channel EBUSY fallback, if it occurs after a complete APSTA start.
+- Normal Stop restoration after a successful hotspot start.
+
 Zirarch Gate joins an upstream Wi-Fi network on `wlan0` and, where supported,
 creates a Wi-Fi hotspot on `ap0`. The hotspot must use the upstream channel.
 

@@ -15,15 +15,18 @@ valid_duration()
 
 stop_gate()
 {
-	# Gate is optional: normal boot always uses STA/P2P firmware.
-	[ -r /vendor/etc/wifi/bcmdhd_sta.bin ] &&
-		echo /vendor/etc/wifi/bcmdhd_sta.bin >/sys/module/dhd/parameters/firmware_path 2>/dev/null || true
 	for pidfile in "$STATE"/hostapd.pid "$STATE"/dnsmasq.pid \
 		"$STATE"/dns.pid "$STATE"/portal.pid; do
 		[ -r "$pidfile" ] || continue
 		pid=$(cat "$pidfile" 2>/dev/null || true)
 		case "$pid" in ''|*[!0-9]*) ;; *) kill "$pid" 2>/dev/null || true ;; esac
 	done
+	ip link set ap0 down 2>/dev/null || true
+	iw dev ap0 del 2>/dev/null || true
+	ip link set wlan0 down 2>/dev/null || true
+	[ -r /vendor/etc/wifi/bcmdhd_sta.bin ] &&
+		echo /vendor/etc/wifi/bcmdhd_sta.bin >/sys/module/dhd/parameters/firmware_path 2>/dev/null || true
+	ip link set wlan0 up 2>/dev/null || true
 
 	"$IPTABLES" -t nat -D PREROUTING -i ap0 -p udp --dport 53 -j REDIRECT --to-ports 53 2>/dev/null || true
 	"$IPTABLES" -t nat -D PREROUTING -i ap0 -p tcp --dport 53 -j REDIRECT --to-ports 53 2>/dev/null || true
@@ -49,7 +52,8 @@ status_gate()
 	if [ -f "$STATE/running" ] &&
 		[ -d /sys/class/net/ap0 ] &&
 		pgrep -x hostapd >/dev/null 2>&1 &&
-		iw dev ap0 info 2>/dev/null | grep -q 'type AP'; then
+		iw dev ap0 info 2>/dev/null | grep -q 'type AP' &&
+		hostapd_cli -i ap0 status 2>/dev/null | grep -q '^state=ENABLED$'; then
 		running=1
 	fi
 	if [ "$running" -eq 1 ]; then
@@ -88,10 +92,56 @@ start_gate()
 			unlock_duration) unlock_duration=$value ;;
 		esac
 	done < "$CONF"
+	[ -n "$hotspot_ssid" ] || hotspot_ssid=Zirtualz-ON5
+	if [ -z "$hotspot_password" ] || [ "${#hotspot_password}" -lt 8 ]; then
+		alphabet=ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789
+		i=0
+		hotspot_password=
+		while [ "$i" -lt 12 ]; do
+			byte=$(od -An -tu1 -N1 /dev/urandom |
+				tr -d ' ')
+			case "$byte" in ''|*[!0-9]*) byte=0 ;; esac
+			index=$(( byte % 53 ))
+			char=$(printf '%s' "$alphabet" |
+				cut -c "$((index + 1))")
+			hotspot_password=$hotspot_password$char
+			i=$((i + 1))
+		done
+		upstream_ssid_saved=$upstream_ssid
+		upstream_password_saved=$upstream_password
+		cat >"$CONF.tmp" <<EOF
+upstream_ssid=$upstream_ssid_saved
+upstream_password=$upstream_password_saved
+hotspot_ssid=$hotspot_ssid
+hotspot_password=$hotspot_password
+unlock_duration=$unlock_duration
+EOF
+		mv "$CONF.tmp" "$CONF"
+		chmod 600 "$CONF"
+	fi
 	if wpa_cli -i wlan0 status 2>/dev/null | grep -q '^wpa_state=COMPLETED'; then
 		connected_ssid=$(wpa_cli -i wlan0 status 2>/dev/null |
 			sed -n 's/^ssid=//p')
 		[ -n "$upstream_ssid" ] || upstream_ssid=$connected_ssid
+		frequency=$(wpa_cli -i wlan0 status 2>/dev/null |
+			sed -n 's/^freq=//p')
+	else
+		frequency=
+	fi
+	[ -n "$frequency" ] ||
+		frequency=$(iw dev wlan0 link 2>/dev/null |
+			sed -n 's/^.*freq[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*$/\1/p' |
+			head -n 1)
+	if [ -n "$frequency" ]; then
+		if [ "$frequency" -ge 2412 ] && [ "$frequency" -le 2472 ]; then
+			channel=$(( (frequency - 2407) / 5 ))
+		elif [ "$frequency" -ge 5180 ] && [ "$frequency" -le 5825 ]; then
+			channel=$(( (frequency - 5000) / 5 ))
+		else
+			channel=
+		fi
+	else
+		channel=
 	fi
 	[ -n "$upstream_ssid" ] || die "upstream SSID is missing"
 	[ -n "$hotspot_ssid" ] || die "hotspot SSID is missing"
@@ -109,34 +159,17 @@ start_gate()
 		printf '{}\n' >/var/lib/zirarch-gate/devices.json
 	chmod 600 /var/lib/zirarch-gate/devices.json
 
-	if ! wpa_cli -i wlan0 status 2>/dev/null | grep -q '^wpa_state=COMPLETED'; then
-		wpa_cli -i wlan0 disconnect >/dev/null 2>&1 || true
-		if [ -n "$upstream_password" ]; then
-			/usr/bin/wifi connect "$upstream_ssid" "$upstream_password" ||
-				die "Upstream password wrong or the network could not be joined"
-		else
-			/usr/bin/wifi connect --open "$upstream_ssid" ||
-				die "Could not join the upstream network"
-		fi
-	fi
-
-	frequency=$(iw dev wlan0 link 2>/dev/null |
-		sed -n 's/^.*freq[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*$/\1/p' |
-		head -n 1)
-	[ -n "$frequency" ] ||
-		frequency=$(wpa_cli -i wlan0 status 2>/dev/null |
-			sed -n 's/^freq=//p')
-	if [ -n "$frequency" ]; then
-		if [ "$frequency" -ge 2412 ] && [ "$frequency" -le 2472 ]; then
-			channel=$(( (frequency - 2407) / 5 ))
-		elif [ "$frequency" -ge 5180 ] && [ "$frequency" -le 5825 ]; then
-			channel=$(( (frequency - 5000) / 5 ))
-		else
-			channel=
-		fi
+	# Runtime-only firmware swap. Never do this in initramfs or OpenRC boot.
+	ip link set wlan0 down 2>/dev/null || true
+	if [ -r /vendor/etc/wifi/bcmdhd_apsta.bin ]; then
+		cp /vendor/etc/wifi/bcmdhd_apsta.bin /vendor/etc/wifi/bcmdhd_apsta.live.bin
+		echo /vendor/etc/wifi/bcmdhd_apsta.live.bin >/sys/module/dhd/parameters/firmware_path 2>/dev/null ||
+			die "Could not select APSTA firmware"
 	else
-		channel=
+		die "APSTA firmware is missing"
 	fi
+	ip link set wlan0 up 2>/dev/null || true
+
 	[ -n "${channel:-}" ] || die "Hotspot can't share channel: upstream channel not detected"
 
 	iw dev wlan0 interface add ap0 type __ap ||
@@ -152,6 +185,10 @@ driver=nl80211
 ssid=$hotspot_ssid
 hw_mode=g
 channel=$channel
+	country_code=US
+	ieee80211d=1
+	wmm_enabled=1
+	ctrl_interface=/run/hostapd
 auth_algs=1
 wpa=2
 wpa_key_mgmt=WPA-PSK
@@ -160,8 +197,19 @@ wpa_passphrase=$hotspot_password
 EOF
 	chmod 600 "$STATE/hostapd.conf"
 
-	hostapd -P "$STATE/hostapd.pid" -B "$STATE/hostapd.conf" ||
-		die "Hotspot could not start"
+	hostapd -P "$STATE/hostapd.pid" -B "$STATE/hostapd.conf" \
+		>"$STATE/hostapd.log" 2>&1 ||
+		die "Hotspot could not start: $(tail -n 1 "$STATE/hostapd.log" 2>/dev/null)"
+
+	if ! wpa_cli -i wlan0 status 2>/dev/null | grep -q '^wpa_state=COMPLETED'; then
+		if [ -n "$upstream_password" ]; then
+			/usr/bin/wifi connect "$upstream_ssid" "$upstream_password" ||
+				die "Hotspot started, but upstream could not reconnect"
+		else
+			/usr/bin/wifi connect --open "$upstream_ssid" ||
+				die "Hotspot started, but upstream could not reconnect"
+		fi
+	fi
 
 	cat >"$STATE/dnsmasq.conf" <<EOF
 interface=ap0

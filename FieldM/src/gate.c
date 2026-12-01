@@ -42,6 +42,7 @@ static char *run_output(const char * const *argv)
         g_free(stderr_text);
         return message;
     }
+
     g_free(stderr_text);
     if (status != 0) {
         char *message = g_strdup(stdout_text != NULL && stdout_text[0] ? stdout_text : "Gate command failed.");
@@ -51,10 +52,25 @@ static char *run_output(const char * const *argv)
     return stdout_text != NULL ? stdout_text : g_strdup("");
 }
 
-static void plain_status(GateState *state)
+static char *gate_status_text(void)
 {
     const char *const argv[] = {"/usr/bin/zirarch-gate-root", "status", NULL};
-    char *text = run_output(argv);
+    char *status = run_output(argv);
+    gchar *log = NULL;
+    g_file_get_contents("/run/zirarch-gate/hostapd.log", &log, NULL, NULL);
+    if (log != NULL && strstr(status, "hotspot=off") != NULL) {
+        gchar *combined = g_strdup_printf("%s\nHostapd: %s",
+                                          status, log);
+        g_free(status);
+        status = combined;
+    }
+    g_free(log);
+    return status;
+}
+
+static void plain_status(GateState *state)
+{
+    char *text = gate_status_text();
     gtk_label_set_text(GTK_LABEL(state->status), text);
     state->gate_running = strstr(text, "hotspot=on") != NULL;
     gtk_button_set_label(GTK_BUTTON(state->start_stop),
@@ -108,8 +124,7 @@ static void load_config(GateState *state)
                               "Zirtualz-ON5");
     }
     if (!found_hotspot_password) {
-        gtk_editable_set_text(GTK_EDITABLE(state->hotspot_password),
-                              "Zirtualz");
+        gtk_editable_set_text(GTK_EDITABLE(state->hotspot_password), "");
     }
 }
 
@@ -117,8 +132,7 @@ static void set_default_config(GateState *state)
 {
     gtk_editable_set_text(GTK_EDITABLE(state->hotspot_entry),
                           "Zirtualz-ON5");
-    gtk_editable_set_text(GTK_EDITABLE(state->hotspot_password),
-                          "Zirtualz");
+    gtk_editable_set_text(GTK_EDITABLE(state->hotspot_password), "");
 }
 
 static gboolean refresh_status(gpointer data)
@@ -160,7 +174,8 @@ static void start_stop_clicked(GtkButton *button, gpointer data)
     (void)button;
     const char *hotspot_password =
         gtk_editable_get_text(GTK_EDITABLE(state->hotspot_password));
-    if (g_utf8_strlen(hotspot_password, -1) < 8) {
+    if (hotspot_password[0] != '\0' &&
+        g_utf8_strlen(hotspot_password, -1) < 8) {
         gtk_label_set_text(GTK_LABEL(state->status),
                            "Hotspot password must be at least 8 characters.");
         return;
@@ -171,6 +186,7 @@ static void start_stop_clicked(GtkButton *button, gpointer data)
     char *text = run_output(argv);
     gtk_label_set_text(GTK_LABEL(state->status), text);
     g_free(text);
+    load_config(state);
     plain_status(state);
 }
 
