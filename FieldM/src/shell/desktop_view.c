@@ -257,6 +257,10 @@ static void status_wifi_finished(GObject *source, GAsyncResult *result,
 static gboolean status_refresh(gpointer data)
 {
     ShellState *state = data;
+    if (access("/run/fieldm-screen-blanked", F_OK) == 0) {
+        state->status_source = 0;
+        return G_SOURCE_REMOVE;
+    }
     if (state == NULL || state->desktop_window == NULL) {
         return G_SOURCE_CONTINUE;
     }
@@ -332,6 +336,17 @@ static gboolean status_refresh(gpointer data)
         }
     }
     return G_SOURCE_CONTINUE;
+}
+
+void shell_refresh_status(ShellState *state)
+{
+    if (state == NULL) return;
+    status_refresh(state);
+    if (state->status_source == 0 &&
+        access("/run/fieldm-screen-blanked", F_OK) != 0) {
+        state->status_source =
+            g_timeout_add_seconds(3, status_refresh, state);
+    }
 }
 
 /*
@@ -502,13 +517,12 @@ static void drawer_search_changed(GtkEditable *editable, gpointer data)
     render_drawer_grid(data, gtk_editable_get_text(editable));
 }
 
-static gboolean recents_refresh_after_close(gpointer data)
+void shell_refresh_recents(ShellState *state)
 {
-    ShellState *state = data;
-    if (state->recents != NULL && gtk_widget_get_visible(state->recents)) {
+    if (state != NULL && state->recents != NULL &&
+        gtk_widget_get_visible(state->recents)) {
         recents_open(state);
     }
-    return G_SOURCE_REMOVE;
 }
 
 static gboolean recents_kill_force(gpointer data)
@@ -616,7 +630,7 @@ static void recents_close_one(GtkButton *button, gpointer data)
     Window frame = (Window)GPOINTER_TO_UINT(
         g_object_get_data(G_OBJECT(button), "x-window"));
     if (recents_request_close(state, frame)) {
-        g_timeout_add(3400, recents_refresh_after_close, state);
+        return;
     }
 }
 
@@ -667,7 +681,7 @@ static void recents_close_all(GtkButton *button, gpointer data)
         requested |= recents_request_close(state, window);
     }
     if (requested) {
-        g_timeout_add(3400, recents_refresh_after_close, state);
+        return;
     }
 }
 
@@ -1024,6 +1038,32 @@ static void quick_brightness_changed(GtkRange *range, gpointer data)
     }
 }
 
+static void quick_volume_changed(GtkRange *range, gpointer data)
+{
+    (void)data;
+    char route[32] = "speaker";
+    FILE *route_file = fopen("/var/lib/zirarch/audio-route", "r");
+    if (route_file != NULL) {
+        fscanf(route_file, "%31s", route);
+        fclose(route_file);
+    }
+    const char *control =
+        strstr(route, "headphone") ? "Headphone Volume"
+        : (strstr(route, "ear") ? "Earphone Volume" : "Speaker Volume");
+    int maximum =
+        strstr(route, "headphone") ? 63
+        : (strstr(route, "ear") ? 15 : 15);
+    int raw = (int)(gtk_range_get_value(range) * maximum / 100.0);
+    char value[32];
+    snprintf(value, sizeof(value), "%d", raw);
+    char *arguments[] = {
+        "/usr/local/bin/tinymix", "-D", "0", "set",
+        (char *)control, value, NULL
+    };
+    g_spawn_async(NULL, arguments, NULL, G_SPAWN_SEARCH_PATH,
+                  NULL, NULL, NULL, NULL);
+}
+
 static void quick_page_swiped(GtkGestureSwipe *gesture,
                               double velocity_x, double velocity_y,
                               gpointer data)
@@ -1086,6 +1126,16 @@ static GtkWidget *make_quick_settings(ShellState *state)
     g_signal_connect(brightness, "value-changed",
                      G_CALLBACK(quick_brightness_changed), state);
     gtk_box_append(GTK_BOX(page), brightness);
+    GtkWidget *volume_label = gtk_label_new("Volume");
+    gtk_label_set_xalign(GTK_LABEL(volume_label), 0.0f);
+    gtk_box_append(GTK_BOX(page), volume_label);
+    GtkWidget *volume = gtk_scale_new_with_range(
+        GTK_ORIENTATION_HORIZONTAL, 0, 100, 1);
+    gtk_widget_set_size_request(volume, -1, 56);
+    gtk_range_set_value(GTK_RANGE(volume), 50);
+    g_signal_connect(volume, "value-changed",
+                     G_CALLBACK(quick_volume_changed), state);
+    gtk_box_append(GTK_BOX(page), volume);
     GtkWidget *battery = gtk_label_new("Battery status unavailable");
     state->quick_battery = battery;
     gtk_widget_add_css_class(battery, "muted");

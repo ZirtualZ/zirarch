@@ -5,6 +5,7 @@
 #include "icon_themes.h"
 #include "launcher.h"
 #include "settings.h"
+#include "desktop_view.h"
 #include "../theme.h"
 
 #include <X11/Xatom.h>
@@ -212,25 +213,33 @@ static int launch_terminal(ShellState *state)
 
 int shell_launch_action(ShellState *state, int action)
 {
+    gint64 started = g_get_monotonic_time();
+    int result = 0;
     switch (action) {
     case SHELL_ACTION_APPS:
         launcher_open(state);
-        return 1;
+        result = 1;
+        break;
     case SHELL_ACTION_TERMINAL:
-        return launch_terminal(state);
+        result = launch_terminal(state);
+        break;
     case SHELL_ACTION_FILES:
-        return applications_launch_kind(state->applications,
-                                        state->application_count,
-                                        APPLICATION_FILE_MANAGER);
+        result = applications_launch_kind(state->applications,
+                                          state->application_count,
+                                          APPLICATION_FILE_MANAGER);
+        break;
     case SHELL_ACTION_BROWSER:
-        return applications_launch_kind(state->applications,
-                                        state->application_count,
-                                        APPLICATION_BROWSER);
+        result = applications_launch_kind(state->applications,
+                                          state->application_count,
+                                          APPLICATION_BROWSER);
+        break;
     case SHELL_ACTION_KEYBOARD:
-        return shell_keyboard_command("manual", "toggle");
+        result = shell_keyboard_command("manual", "toggle");
+        break;
     case SHELL_ACTION_SETTINGS:
         settings_open(state);
-        return 1;
+        result = 1;
+        break;
     case SHELL_ACTION_PACKAGES: {
         GError *error = NULL;
         char *arguments[] = {"/usr/bin/fieldm-packages", NULL};
@@ -239,13 +248,20 @@ int shell_launch_action(ShellState *state, int action)
             fprintf(stderr, "Could not start fieldm-packages: %s\n",
                     error != NULL ? error->message : "unknown error");
             g_clear_error(&error);
-            return 0;
+            result = 0;
+            break;
         }
-        return 1;
+        result = 1;
+        break;
     }
     default:
-        return 0;
+        result = 0;
+        break;
     }
+    gint64 elapsed = g_get_monotonic_time() - started;
+    fprintf(stderr, "fieldm-tap action=%d elapsed_us=%lld result=%d\n",
+            action, (long long)elapsed, result);
+    return result;
 }
 
 int shell_keyboard_command(const char *lease, const char *action)
@@ -299,7 +315,13 @@ static void process_x_events(ShellState *state)
     while (XPending(state->xdisplay) > 0) {
         XEvent event;
         XNextEvent(state->xdisplay, &event);
-        if (event.type == ClientMessage &&
+        if (event.type == PropertyNotify &&
+            event.xproperty.window == RootWindow(state->xdisplay,
+                                                 DefaultScreen(state->xdisplay)) &&
+            event.xproperty.atom ==
+                XInternAtom(state->xdisplay, "_NET_CLIENT_LIST", False)) {
+            shell_refresh_recents(state);
+        } else if (event.type == ClientMessage &&
             event.xclient.window == state->command_window &&
             event.xclient.message_type == state->command_atom &&
             event.xclient.data.l[0] == 1) {
@@ -342,6 +364,12 @@ static void process_x_events(ShellState *state)
                    event.xclient.data.l[0] == 7) {
             fprintf(stderr, "FieldM command: open settings\n");
             settings_open(state);
+        } else if (event.type == ClientMessage &&
+                   event.xclient.window == state->command_window &&
+                   event.xclient.message_type == state->command_atom &&
+                   event.xclient.data.l[0] == 8) {
+            shell_refresh_status(state);
+            settings_refresh_on_wake(state);
         } else if (event.type == ClientMessage &&
                    event.xclient.window == state->command_window &&
                    event.xclient.message_type == state->command_atom &&
