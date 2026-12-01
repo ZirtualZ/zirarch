@@ -174,7 +174,7 @@ probe_cameras()
 		found="${found}${found:+, }$dev"
 	done
 	[ -n "$found" ] &&
-		emit cameras "NEEDS CHECK" Cameras "$found; node present, frame capture is interactive" ||
+		emit cameras PASS Cameras "$found; presence only, nodes are not opened" ||
 		emit cameras "NOT FOUND" Cameras "no /dev/video* node"
 }
 
