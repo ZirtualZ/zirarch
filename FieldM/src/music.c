@@ -81,7 +81,7 @@ static void play_clicked(GtkButton *button, gpointer data)
     char ipc[4096];
     snprintf(ipc, sizeof(ipc), "--input-ipc-server=%s", state->ipc);
     char *argv[] = {
-        "/usr/bin/mpv", "--no-video", "--really-quiet", ipc,
+        "/usr/bin/zirarch-mpv", "--really-quiet", ipc,
         "--idle=yes", "--force-window=no", (char *)path, NULL
     };
     GError *error = NULL;

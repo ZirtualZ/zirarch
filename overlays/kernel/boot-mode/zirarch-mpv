@@ -1,0 +1,11 @@
+#!/bin/bash
+set -o pipefail
+
+/usr/bin/mpv \
+	--no-video \
+	--ao=pcm \
+	--ao-pcm-file=/dev/stdout \
+	--audio-samplerate=48000 \
+	--audio-channels=stereo \
+	"$@" |
+	/usr/local/bin/tinyplay - -D 0 -d 0

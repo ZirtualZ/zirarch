@@ -17,7 +17,7 @@ if len(sys.argv) > 1:
         for path in files:
             print(path)
     elif command == "play" and len(sys.argv) > 2:
-        subprocess.Popen(["mpv", "--no-video", "--really-quiet",
+        subprocess.Popen(["/usr/bin/zirarch-mpv", "--really-quiet",
                           sys.argv[2]])
     elif command == "pause":
         subprocess.run(["pkill", "-STOP", "-x", "mpv"])

@@ -228,6 +228,8 @@ install -m 755 "$KERNEL_DIR/boot-mode/zirarch-jack" \
 	"$ROOT_DIR/usr/bin/zirarch-jack"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-jack.initd" \
 	"$ROOT_DIR/etc/init.d/zirarch-jack"
+install -m 755 "$KERNEL_DIR/boot-mode/zirarch-mpv" \
+	"$ROOT_DIR/usr/bin/zirarch-mpv"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-music" \
 	"$ROOT_DIR/usr/bin/zirarch-music"
 install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/fieldm-music" \
