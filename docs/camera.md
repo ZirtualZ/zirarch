@@ -116,6 +116,69 @@ power/open or first stream setup unless another exact SM-G550T source supplies
 those files. This verifies the firmware path from source rather than relying
 on the sensor's output format.
 
+## 2026-11-30, prompt A item 2: live V4L2 inventory
+
+`v4l-utils` is installed live (`1.30.1-1`); `/usr/bin/media-ctl` and
+`/usr/bin/v4l2-ctl` are present.
+
+The bounded command:
+
+```sh
+timeout 10 media-ctl -d /dev/media0 -p
+```
+
+returned 0. It showed no camera topology. `/dev/media0` belongs to
+`mdev_output.50` and exposes only:
+
+```text
+exynos-decon0 -> exynos-mipi-dsi0-subdev
+```
+
+with `/dev/v4l-subdev0` bound to the display controller. The FIMC-IS driver
+does not publish its sensors on this media-controller device; its nodes are
+separate V4L2 devices.
+
+The requested `--all` attempt on the rear sensor:
+
+```sh
+timeout 10 v4l2-ctl -d /dev/video101 --all
+```
+
+did not return a timeout error. It caused an undefined-instruction panic and
+software reboot. `/proc/last_kmsg` identified:
+
+```text
+do_undefinstr
+fimc_is_sensor_g_ctrl
+fimc_is_ssx_video_g_ctrl
+v4l_g_ctrl
+__video_do_ioctl
+```
+
+while reading Samsung control `0x00980927`. The source for
+`fimc_is_sensor_g_ctrl` calls the sensor subdevice's core `g_ctrl` operation
+without `S_INPUT` having initialized the selected sensor module. The
+downstream 3.10 driver does not return `ENOTTY`/`EINVAL`; it executes an
+invalid operation and resets the phone.
+
+A second, smaller query was attempted to avoid control enumeration:
+
+```sh
+timeout 10 v4l2-ctl -d /dev/video101 --info
+timeout 10 v4l2-ctl -d /dev/video101 --list-formats-ext
+```
+
+It also rebooted in the same `fimc_is_sensor_g_ctrl` path before either output
+file was complete. No front-node (`/dev/video102`) retry was made because the
+same driver path would incur another hard reset. Consequently there is no
+safe live `--all` or format listing for the sensor nodes with the present
+uninitialized FIMC-IS state. The static formats and advertised sizes from the
+HAL remain documented in item 1.
+
+No media link can be configured from `/dev/media0` for the camera because the
+camera does not participate in that graph. A useful V4L2 query requires the
+HAL sequence to select the encoded rear/front input before querying controls.
+
 ## Verdict
 
 **A production camera pipeline needs the proprietary Exynos camera HAL, or a
