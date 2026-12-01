@@ -1,0 +1,17 @@
+#!/bin/sh
+set -u
+
+restore_volume()
+{
+	/usr/bin/zirarch-audio restore
+}
+
+trap restore_volume EXIT
+/usr/local/libexec/zirarch-tinyplay "$@"
+status=$?
+trap - EXIT
+if ! restore_volume; then
+	echo "zirarch-tinyplay: failed to restore saved output volume" >&2
+	[ "$status" -ne 0 ] || status=1
+fi
+exit "$status"

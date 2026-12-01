@@ -181,15 +181,20 @@ chroot "$ROOT_DIR" /usr/bin/make -C /usr/src/zirarch/tinyalsa/utils \
 	TINYALSA_VERSION_MAJOR=2 TINYALSA_VERSION=2.0.0 \
 	CFLAGS="-O2 -D_TIME_BITS=32 -D_FILE_OFFSET_BITS=32 -I/usr/src/zirarch/tinyalsa/include" \
 	tinyplay tinymix tinycap tinypcminfo
-install -d "$ROOT_DIR/usr/local/lib" "$ROOT_DIR/usr/local/bin"
+install -d "$ROOT_DIR/usr/local/lib" "$ROOT_DIR/usr/local/libexec" \
+	"$ROOT_DIR/usr/local/bin"
 install -m 755 "$TINYALSA_ROOT/src/libtinyalsa.so.2.0.0" \
 	"$ROOT_DIR/usr/local/lib/libtinyalsa.so.2.0.0"
 ln -sf libtinyalsa.so.2.0.0 "$ROOT_DIR/usr/local/lib/libtinyalsa.so.2"
 ln -sf libtinyalsa.so.2 "$ROOT_DIR/usr/local/lib/libtinyalsa.so"
-for tool in tinyplay tinymix tinycap tinypcminfo; do
+install -m 755 "$TINYALSA_ROOT/utils/tinyplay" \
+	"$ROOT_DIR/usr/local/libexec/zirarch-tinyplay"
+for tool in tinymix tinycap tinypcminfo; do
 	install -m 755 "$TINYALSA_ROOT/utils/$tool" \
 		"$ROOT_DIR/usr/local/bin/$tool"
 done
+install -m 755 "$KERNEL_DIR/boot-mode/zirarch-tinyplay" \
+	"$ROOT_DIR/usr/local/bin/tinyplay"
 chroot "$ROOT_DIR" /sbin/ldconfig
 install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/simple-desktop" \
 	"$ROOT_DIR/usr/bin/simple-desktop"

@@ -180,7 +180,7 @@ def set_volume(control, value, output, notify=True):
 def main():
     if len(sys.argv) < 2:
         print("usage: zirarch-audio route speaker|earpiece|headphones|mic "
-              "|up|down|status|jack")
+              "|up|down|restore|status|jack")
         return 1
     command = sys.argv[1]
     if command == "status":
@@ -202,6 +202,11 @@ def main():
             return 1
         return 0 if set_volume(
             control, current + (1 if command == "up" else -1), output) else 1
+    if command == "restore":
+        saved = read_saved_volume(output)
+        if saved is None:
+            return 0
+        return 0 if set_volume(control, saved, output, notify=False) else 1
     if command == "jack":
         try:
             state = int(open(JACK).read().strip())
