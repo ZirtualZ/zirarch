@@ -320,6 +320,73 @@ Before another frame attempt, the kernel must:
 Do not install guessed FIMC files, run the Android HAL by brute force, or retry
 the control after the documented reboot. Stop.
 
+## 2026-11-30, prompt 2a-2b: panic symbolization
+
+The stock-HAL retry added `VIDIOC_S_PARM` at 30 fps before `REQBUFS`; the
+rear SOC sensor still panic-rebooted on
+`V4L2_CID_IS_S_STREAM (0x009a100e)`.
+
+`/proc/last_kmsg` and `arm-eabi-addr2line -e kernel/vmlinux` resolved:
+
+```text
+csi_s_stream +0           fimc-is-device-csi.c:557
+exception/LR at +0x16c     get_vci_channel ...csi.c:101
+fimc_is_sensor_front_start fimc-is-device-sensor.c:2073
+```
+
+The actual failing call chain is:
+
+```text
+fimc_is_ssx_video_s_ctrl
+  -> fimc_is_sensor_front_start
+     -> v4l2_subdev_call(csi, video, s_stream)
+        -> csi_s_stream
+           -> csi_stream_on
+              -> get_vci_channel
+```
+
+The SOC module's VCI table contains `V4L2_PIX_FMT_YUYV` (and JPEG for 4EC).
+The probe's `NM21` memory format reached CSI as
+`csi->image.format.pixelformat`; no VCI entry matched, so
+`get_vci_channel()` called `BUG()`. The undefined instruction was therefore a
+driver error path, not a missing FIMC ISP firmware operation. The stock
+application normally gives the SOC sensor/CSI bus side YUYV and converts to
+NV21 afterward; the raw probe conflated destination memory format with sensor
+bus format.
+
+The earlier `g_ctrl`-before-`S_INPUT` panic is a separate null-state error:
+`fimc_is_sensor_g_ctrl()` calls `BUG_ON(!device->subdev_module)` and
+`BUG_ON(!device->subdev_csi)`. `s_ctrl` has the same assumptions. The
+sensor-close path also BUGs if a prior open failed before module selection.
+
+## Prepared camera kernel fix
+
+Patch prepared in the kernel (not flashed):
+
+- `get_vci_channel()` now returns `-EINVAL` for no matching VCI instead of
+  executing `BUG()`;
+- `csi_stream_on()` propagates that error before indexing VCI/config data;
+- `fimc_is_sensor_g_ctrl()`/`s_ctrl()` return `-EINVAL` or `-ENOIOCTLCMD`
+  when the sensor is not selected or the operation is absent;
+- failed/partial sensor close returns an error and clears open state instead
+  of panicking on a null module/context.
+
+After flash, the one-frame helper must use the sensor bus format `YUYV` for
+the SOC CSI node while performing NV21 conversion in userspace/helper space.
+No further camera attempt was made in this no-flash pass.
+
+Build result:
+
+```text
+./build.sh: success
+kernel release: 3.10.108-zirarch
+zirarch-boot.img: 6869009 bytes
+sha256: cfd4667b5757b30d790de4b8d2b52fc9a8dd7f6803fa96483a1f32520cffd2ec
+```
+
+No image or partition was flashed. The required next gate is user flash,
+then a bounded post-flash rear capture.
+
 ## Verdict
 
 **A production camera pipeline needs the proprietary Exynos camera HAL, or a

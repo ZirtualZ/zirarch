@@ -9,4 +9,4 @@
 7. Touch targets use 48 px minimum; CSS `:active` feedback responds at 50 ms; CSS light/dark palettes remain mirrored.
 8. Shell launch actions log tap-to-dispatch elapsed microseconds for Settings, Browser, Terminal, Music, Files, and Packages.
 9. Quick settings includes brightness and volume scales; volume writes the active tinymix control.
-10. Camera frame capture remains blocked; live FieldM visual checks were blocked by a broken X/boot-mode restart at the end of this pass. B and C code is committed/pending push.
+10. Suspend 10x Power/Home/charger/RTC/drain/touch/Wi-Fi/music tests are untested until USB is physically disconnected. Camera kernel patch is built; it needs your flash before bounded rear/front capture. FieldM Camera remains removed.

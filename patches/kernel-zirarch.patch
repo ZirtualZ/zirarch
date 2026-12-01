@@ -164,3 +164,129 @@ diff --git a/arch/arm/configs/lineage-on5ltetmo_defconfig b/arch/arm/configs/lin
 +CONFIG_ZRAM=y
  # CONFIG_BCM_WIMAX is not set
  # CONFIG_FT1000 is not set
+ diff --git a/drivers/media/platform/exynos/fimc-is2/fimc-is-device-csi.c b/drivers/media/platform/exynos/fimc-is2/fimc-is-device-csi.c
+ index 5aa187496..a10ff710e 100755
+ --- a/drivers/media/platform/exynos/fimc-is2/fimc-is-device-csi.c
+ +++ b/drivers/media/platform/exynos/fimc-is2/fimc-is-device-csi.c
+ @@ -82,13 +82,14 @@ static u32 get_hsync_settle(struct fimc_is_sensor_cfg *cfg,
+  	return settle;
+  }
+ 
+ -static u32 get_vci_channel(struct fimc_is_vci *vci,
+ +static int get_vci_channel(struct fimc_is_vci *vci,
+  	const u32 vcis, u32 pixelformat)
+  {
+  	u32 i;
+  	u32 index = vcis;
+ 
+ -	BUG_ON(!vci);
+ +	if (!vci)
+ +		return -EINVAL;
+ 
+  	for (i = 0; i < vcis; i++) {
+  		if (vci[i].pixelformat == pixelformat) {
+ @@ -99,7 +100,7 @@ static u32 get_vci_channel(struct fimc_is_vci *vci,
+ 
+  	if (index == vcis) {
+  		err("invalid vc setting(foramt : %d)", pixelformat);
+ -		BUG();
+ +		return -EINVAL;
+  	}
+ 
+  	return index;
+ @@ -475,7 +476,8 @@ static const struct v4l2_subdev_core_ops core_ops = {
+  static int csi_stream_on(struct fimc_is_device_csi *csi)
+  {
+  	int ret = 0;
+ -	u32 settle, index;
+ +	int index;
+ +	u32 settle;
+  	u32 __iomem *base_reg;
+ 
+  	BUG_ON(!csi);
+ @@ -496,6 +498,8 @@ static int csi_stream_on(struct fimc_is_device_csi *csi)
+  		settle);
+ 
+  	index = get_vci_channel(csi->vci, csi->vcis, csi->image.format.pixelformat);
+ +	if (index < 0)
+ +		return index;
+  	minfo("[CSI] vci(0x%X) = %d\n", csi,
+  		csi->image.format.pixelformat,
+  		index);
+ diff --git a/drivers/media/platform/exynos/fimc-is2/fimc-is-device-sensor.c b/drivers/media/platform/exynos/fimc-is2/fimc-is-device-sensor.c
+ index be914bda9..ea8eebce5 100755
+ --- a/drivers/media/platform/exynos/fimc-is2/fimc-is-device-sensor.c
+ +++ b/drivers/media/platform/exynos/fimc-is2/fimc-is-device-sensor.c
+ @@ -1198,9 +1198,20 @@ int fimc_is_sensor_close(struct fimc_is_device_sensor *device)
+  	struct fimc_is_device_ischain *ischain;
+  	struct fimc_is_group *group_3aa;
+ 
+ -	BUG_ON(!device);
+ -	BUG_ON(!device->vctx);
+ -	BUG_ON(!device->subdev_module);
+ +	if (!device) {
+ +		err("sensor close device is NULL");
+ +		return -EINVAL;
+ +	}
+ +	if (!device->vctx) {
+ +		err("sensor close context is NULL");
+ +		clear_bit(FIMC_IS_SENSOR_OPEN, &device->state);
+ +		return -EINVAL;
+ +	}
+ +	if (!device->subdev_module) {
+ +		err("sensor close module is not selected");
+ +		clear_bit(FIMC_IS_SENSOR_OPEN, &device->state);
+ +		return -EINVAL;
+ +	}
+ 
+  	if (!test_bit(FIMC_IS_SENSOR_OPEN, &device->state)) {
+  		merr("already close", device);
+ @@ -1588,10 +1599,20 @@ int fimc_is_sensor_s_ctrl(struct fimc_is_device_sensor *device,
+  	int ret = 0;
+  	struct v4l2_subdev *subdev_module;
+ 
+ -	BUG_ON(!device);
+ -	BUG_ON(!device->subdev_module);
+ -	BUG_ON(!device->subdev_csi);
+ -	BUG_ON(!ctrl);
+ +	if (!device || !ctrl) {
+ +		err("sensor s_ctrl argument is NULL");
+ +		return -EINVAL;
+ +	}
+ +	if (!device->subdev_module || !device->subdev_csi) {
+ +		err("sensor is not selected before s_ctrl");
+ +		return -EINVAL;
+ +	}
+ +	if (!device->subdev_module->ops ||
+ +	    !device->subdev_module->ops->core ||
+ +	    !device->subdev_module->ops->core->s_ctrl) {
+ +		err("sensor s_ctrl operation is unavailable");
+ +		return -ENOIOCTLCMD;
+ +	}
+ 
+  	subdev_module = device->subdev_module;
+ 
+ @@ -1718,10 +1739,20 @@ int fimc_is_sensor_g_ctrl(struct fimc_is_device_sensor *device,
+  	int ret = 0;
+  	struct v4l2_subdev *subdev_module = NULL;
+ 
+ -	BUG_ON(!device);
+ -	BUG_ON(!device->subdev_module);
+ -	BUG_ON(!device->subdev_csi);
+ -	BUG_ON(!ctrl);
+ +	if (!device || !ctrl) {
+ +		err("sensor g_ctrl argument is NULL");
+ +		return -EINVAL;
+ +	}
+ +	if (!device->subdev_module || !device->subdev_csi) {
+ +		err("sensor is not selected before g_ctrl");
+ +		return -EINVAL;
+ +	}
+ +	if (!device->subdev_module->ops ||
+ +	    !device->subdev_module->ops->core ||
+ +	    !device->subdev_module->ops->core->g_ctrl) {
+ +		err("sensor g_ctrl operation is unavailable");
+ +		return -ENOIOCTLCMD;
+ +	}
+ 
+  	subdev_module = device->subdev_module;
