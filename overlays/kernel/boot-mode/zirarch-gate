@@ -7,25 +7,6 @@ RULE_TAG=zirarch-gate
 
 die() { echo "Gate: $*" >&2; exit 1; }
 
-[ -r "$CONF" ] || die "configuration is missing: $CONF"
-
-upstream_ssid=
-upstream_password=
-hotspot_ssid=
-hotspot_password=
-unlock_duration=30
-
-# Read shell-style key=value configuration without sourcing untrusted shell.
-while IFS='=' read -r key value; do
-	case "$key" in
-		upstream_ssid) upstream_ssid=$value ;;
-		upstream_password) upstream_password=$value ;;
-		hotspot_ssid) hotspot_ssid=$value ;;
-		hotspot_password) hotspot_password=$value ;;
-		unlock_duration) unlock_duration=$value ;;
-	esac
-done < "$CONF"
-
 valid_duration()
 {
 	case "$1" in 15|30|60|forever) return 0 ;; *) return 1 ;; esac
@@ -81,6 +62,21 @@ status_gate()
 
 start_gate()
 {
+	[ -r "$CONF" ] || die "configuration is missing: $CONF"
+	upstream_ssid=
+	upstream_password=
+	hotspot_ssid=
+	hotspot_password=
+	unlock_duration=30
+	while IFS='=' read -r key value; do
+		case "$key" in
+			upstream_ssid) upstream_ssid=$value ;;
+			upstream_password) upstream_password=$value ;;
+			hotspot_ssid) hotspot_ssid=$value ;;
+			hotspot_password) hotspot_password=$value ;;
+			unlock_duration) unlock_duration=$value ;;
+		esac
+	done < "$CONF"
 	[ -n "$upstream_ssid" ] || die "upstream SSID is missing"
 	[ -n "$hotspot_ssid" ] || die "hotspot SSID is missing"
 	[ "${#hotspot_password}" -ge 8 ] || die "hotspot password must be at least 8 characters"
