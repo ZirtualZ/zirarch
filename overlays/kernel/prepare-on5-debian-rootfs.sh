@@ -22,7 +22,7 @@ die()
 
 [ "$(id -u)" -eq 0 ] || die "run this script as root"
 [ "$(uname -m)" = x86_64 ] || die "the foreign debootstrap host must be x86_64"
-for tool in debootstrap mountpoint readlink du install chroot; do
+for tool in debootstrap mountpoint readlink du install chroot git tar; do
 	command -v "$tool" >/dev/null 2>&1 || die "missing host tool: $tool"
 done
 
@@ -88,6 +88,19 @@ debootstrap \
 	--exclude=systemd-sysv \
 	"$DEBIAN_SUITE" "$ROOT_DIR" "$MIRROR"
 install -m 755 "$QEMU_ARM" "$ROOT_DIR/usr/bin/qemu-arm-static"
+
+# Debian trixie armhf has 64-bit time_t, but the 3.10 kernel exposes the
+# legacy 32-bit ALSA SYNC_PTR ABI. tinyalsa and its clients must therefore use
+# the 32-bit time and file-offset layouts together.
+TINYALSA_COMMIT=a7cd26a17fe2add2ff38d2f281ed0b919187a068
+TINYALSA_SOURCE="$WORK_DIR/tinyalsa-source"
+TINYALSA_ROOT="$ROOT_DIR/usr/src/zirarch/tinyalsa"
+rm -rf "$TINYALSA_SOURCE"
+git clone --quiet https://github.com/tinyalsa/tinyalsa.git "$TINYALSA_SOURCE"
+git -C "$TINYALSA_SOURCE" checkout --quiet "$TINYALSA_COMMIT"
+install -d "$TINYALSA_ROOT"
+git -C "$TINYALSA_SOURCE" archive "$TINYALSA_COMMIT" |
+	tar -x -C "$TINYALSA_ROOT"
 
 mount -t proc proc "$ROOT_DIR/proc"
 mount -t sysfs sysfs "$ROOT_DIR/sys"
@@ -161,6 +174,23 @@ chroot "$ROOT_DIR" /usr/bin/cc -O2 -Wall -Wextra -std=c11 -o \
 	/usr/bin/zirarch-fbconsole /usr/src/zirarch/fbconsole/fbconsole.c
 chroot "$ROOT_DIR" /usr/bin/cc -O2 -Wall -Wextra -std=c11 -o \
 	/usr/bin/zirarch-x11-refresh /usr/src/zirarch/zirarch-x11-refresh.c
+chroot "$ROOT_DIR" /usr/bin/make -C /usr/src/zirarch/tinyalsa/src \
+	TINYALSA_VERSION_MAJOR=2 TINYALSA_VERSION=2.0.0 \
+	CFLAGS="-O2 -D_TIME_BITS=32 -D_FILE_OFFSET_BITS=32 -I/usr/src/zirarch/tinyalsa/include"
+chroot "$ROOT_DIR" /usr/bin/make -C /usr/src/zirarch/tinyalsa/utils \
+	TINYALSA_VERSION_MAJOR=2 TINYALSA_VERSION=2.0.0 \
+	CFLAGS="-O2 -D_TIME_BITS=32 -D_FILE_OFFSET_BITS=32 -I/usr/src/zirarch/tinyalsa/include" \
+	tinyplay tinymix tinycap tinypcminfo
+install -d "$ROOT_DIR/usr/local/lib" "$ROOT_DIR/usr/local/bin"
+install -m 755 "$TINYALSA_ROOT/src/libtinyalsa.so.2.0.0" \
+	"$ROOT_DIR/usr/local/lib/libtinyalsa.so.2.0.0"
+ln -sf libtinyalsa.so.2.0.0 "$ROOT_DIR/usr/local/lib/libtinyalsa.so.2"
+ln -sf libtinyalsa.so.2 "$ROOT_DIR/usr/local/lib/libtinyalsa.so"
+for tool in tinyplay tinymix tinycap tinypcminfo; do
+	install -m 755 "$TINYALSA_ROOT/utils/$tool" \
+		"$ROOT_DIR/usr/local/bin/$tool"
+done
+chroot "$ROOT_DIR" /sbin/ldconfig
 install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/simple-desktop" \
 	"$ROOT_DIR/usr/bin/simple-desktop"
 install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/fieldm-packages" \
