@@ -268,6 +268,10 @@ static void notify_download(WebKitDownload *download,
 static void download_finished(WebKitDownload *download, BrowserState *state)
 {
     notify_download(download, state, "Download finished");
+    char path[128];
+    g_snprintf(path, sizeof(path), "/run/fieldm-downloads/%lu",
+               (unsigned long)GPOINTER_TO_SIZE(download));
+    unlink(path);
 }
 
 static void download_failed(WebKitDownload *download,
@@ -275,6 +279,10 @@ static void download_failed(WebKitDownload *download,
 {
     (void)error;
     notify_download(download, state, "Download failed");
+    char path[128];
+    g_snprintf(path, sizeof(path), "/run/fieldm-downloads/%lu",
+               (unsigned long)GPOINTER_TO_SIZE(download));
+    unlink(path);
 }
 
 static void download_started(WebKitWebContext *context, WebKitDownload *download,
@@ -282,11 +290,16 @@ static void download_started(WebKitWebContext *context, WebKitDownload *download
 {
     (void)context;
     mkdir("/root/Downloads", 0700);
+    mkdir("/run/fieldm-downloads", 0700);
     char path[2048];
     snprintf(path, sizeof(path),
              "file:///root/Downloads/download-%lu",
              (unsigned long)time(NULL));
     webkit_download_set_destination(download, path);
+    char marker[128];
+    g_snprintf(marker, sizeof(marker), "/run/fieldm-downloads/%lu",
+               (unsigned long)GPOINTER_TO_SIZE(download));
+    g_file_set_contents(marker, path, -1, NULL);
     g_signal_connect(download, "finished",
                      G_CALLBACK(download_finished), state);
     g_signal_connect(download, "failed",

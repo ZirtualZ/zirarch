@@ -244,6 +244,12 @@ static void toggle_power(void)
         unlink(state_path);
         send_command_in_child(CMD_REFRESH);
         screen_blanked = 0;
+        pid_t resume = fork();
+        if (resume == 0) {
+            execl("/usr/bin/zirarch-suspend", "zirarch-suspend",
+                  "wake", (char *)NULL);
+            _exit(127);
+        }
         pid_t lock = fork();
         if (lock == 0) {
             execl("/usr/bin/fieldm-lock", "fieldm-lock", (char *)NULL);

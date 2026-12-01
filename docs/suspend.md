@@ -99,3 +99,36 @@ blocker. Actual suspend/10x wake, charger wake, RTC wake, drain, touch, Wi-Fi,
 and audio-after-resume tests require the USB host to be disconnected and
 physical wake interaction. Those results must remain `untested` until that
 condition is met.
+
+## Implementation
+
+`zirarch-suspend screen-off` now:
+
+- waits the requested five-second grace period;
+- aborts unless `/run/fieldm-screen-blanked` still exists;
+- blocks only on the real Android gadget `CONFIGURED` state;
+- blocks on `mpv`, `tinyplay`, `wget`, `curl`, or a WebKit download marker;
+- reads `wakeup_count` with a two-second bound;
+- writes the saved count before writing `mem`, aborting on a race;
+- appends structured reasons/results to `/var/log/zirarch-suspend.log`.
+
+The browser creates one `/run/fieldm-downloads/<pointer>` marker per active
+download and removes it on finish/failure. The Power/Home key daemon calls
+`zirarch-suspend wake` after restoring the framebuffer/backlight, before
+showing the lock screen; the wake path restores the selected power mode,
+checks `wpa_cli` and reconnects Wi-Fi only when state is not `COMPLETED`, and
+the existing shell refresh starts stopped timers.
+
+Suspend remains disabled unless the Settings toggle creates
+`/var/lib/zirarch/suspend-enabled`. It must not default ON until ten of ten
+real wake cycles pass.
+
+Live validation with the USB host attached:
+
+```text
+screen-off grace=5
+blocked reason=usb-configured
+```
+
+The command exited 0 and did not enter `/sys/power/state`, confirming the
+RNDIS/IP-presence behavior was replaced by the real gadget state check.

@@ -2,6 +2,19 @@
 set -u
 
 enabled=/var/lib/zirarch/suspend-enabled
+log=/var/log/zirarch-suspend.log
+
+record()
+{
+	printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$log" 2>/dev/null ||
+		:
+}
+
+blocked()
+{
+	record "blocked reason=$1"
+	exit 0
+}
 
 case "${1:-status}" in
 	enable)
@@ -19,17 +32,39 @@ case "${1:-status}" in
 			echo disabled
 		;;
 	screen-off)
-		[ -e "$enabled" ] || exit 0
+		[ -e "$enabled" ] || blocked disabled
+		record "screen-off grace=5"
 		sleep 5
-		[ -e /run/fieldm-screen-blanked ] || exit 0
-		# Never suspend USB recovery or active media/download.
-		[ -d /sys/class/net/rndis0 ] &&
-			ip -o address show dev rndis0 2>/dev/null |
-				grep -q '192.168.7.2/24' && exit 0
-		pgrep -x mpv >/dev/null 2>&1 && exit 0
-		pgrep -x wget >/dev/null 2>&1 && exit 0
-		pgrep -x curl >/dev/null 2>&1 && exit 0
-		echo mem >/sys/power/state 2>/dev/null || exit 0
+		[ -e /run/fieldm-screen-blanked ] ||
+			blocked screen-awake
+		usb_state=$(cat /sys/class/android_usb/android0/state 2>/dev/null || :)
+		[ "$usb_state" = CONFIGURED ] &&
+			blocked usb-configured
+		pgrep -x mpv >/dev/null 2>&1 &&
+			blocked music-mpv
+		pgrep -x tinyplay >/dev/null 2>&1 &&
+			blocked music-tinyplay
+		if [ -d /run/fieldm-downloads ] &&
+		   find /run/fieldm-downloads -mindepth 1 -maxdepth 1 \
+		     -type f -print -quit 2>/dev/null | grep -q .; then
+			blocked download
+		fi
+		pgrep -x wget >/dev/null 2>&1 &&
+			blocked download-wget
+		pgrep -x curl >/dev/null 2>&1 &&
+			blocked download-curl
+		wakeup_count=$(timeout 2 cat /sys/power/wakeup_count 2>/dev/null)
+		[ $? -eq 0 ] && [ -n "$wakeup_count" ] ||
+			blocked wakeup-count-read
+		record "entry wakeup_count=$wakeup_count"
+		if ! printf '%s\n' "$wakeup_count" \
+			>/sys/power/wakeup_count 2>/dev/null; then
+			blocked wakeup-during-entry
+		fi
+		if ! printf '%s\n' mem >/sys/power/state 2>/dev/null; then
+			blocked suspend-rejected
+		fi
+		record "resumed wakeup_count=$wakeup_count"
 		;;
 	wake)
 		mode=normal
@@ -37,8 +72,15 @@ case "${1:-status}" in
 			mode=$(cat /var/lib/zirarch/power-mode)
 		[ -x /usr/bin/zirarch-power ] &&
 			/usr/bin/zirarch-power "$mode" >/dev/null 2>&1 || true
-		[ -x /usr/bin/wifi ] &&
+		wifi_state=$(wpa_cli -i wlan0 status 2>/dev/null |
+			sed -n 's/^wpa_state=//p' | head -n 1)
+		if [ "$wifi_state" != COMPLETED ] && [ -x /usr/bin/wifi ]; then
+			record "wifi reconnect previous=${wifi_state:-unknown}"
 			nohup /usr/bin/wifi reconnect >/dev/null 2>&1 &
+		else
+			record "wifi retained state=${wifi_state:-unknown}"
+		fi
+		record "wake power-mode=$mode"
 		;;
 	*) echo "usage: zirarch-suspend enable|disable|status|screen-off|wake" >&2; exit 1 ;;
 esac
