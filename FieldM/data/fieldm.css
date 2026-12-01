@@ -38,13 +38,25 @@ switch, scrollbar, scale, textview text {
 }
 
 button {
-  min-width: 64px;
-  min-height: 64px;
+  min-width: 48px;
+  min-height: 48px;
   border: 2px solid #111111;
   border-radius: 4px;
   padding: 8px 12px;
   background: #F4F1EA;
   color: #111111;
+}
+
+button:active,
+checkbutton:active,
+radiobutton:active,
+row:active,
+scale:active,
+switch:active,
+dropdown:active {
+  opacity: 0.72;
+  transform: scale(0.98);
+  transition: opacity 50ms ease, transform 50ms ease;
 }
 
 button:hover, button:active, button:checked, button:focus,
