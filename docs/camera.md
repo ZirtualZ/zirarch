@@ -285,6 +285,41 @@ either sensor-only sequence. The first live blockers are:
 
 Without a frame there is no PNG to convert and no meaningful `shasum`.
 
+## 2026-11-30, prompt A items 4-5: stop verdict
+
+### Item 4: FieldM Camera app
+
+Skipped. A preview stream cannot reach `VIDIOC_STREAMON`, so there is no
+low-fps frame source to place in GTK4 and no screenshot to ask the user to
+approve.
+
+### Item 5: final failure
+
+**Verdict: raw SOC-sensor frames are blocked by the downstream camera
+userspace/kernel ABI and a kernel stream-control crash.** The tested path does
+not require proprietary FIMC ISP firmware or the Android camera HAL to power
+and configure either SOC sensor. It requires:
+
+- a 32-bit `timeval` in `v4l2_buffer` on Debian (the stock 68-byte/Android
+  ioctl ABI);
+- three queued DMABUF plane descriptors for a queue that advertised a
+  semiplanar NM21 format;
+- and a kernel that does not execute an undefined instruction when the stock
+  HAL sets `V4L2_CID_IS_S_STREAM=1`.
+
+The exact first safe modernization target is the sensor-node ioctl/control
+path in `fimc-is2`, not `libhybris`, firmware installation, or a FieldM UI.
+Before another frame attempt, the kernel must:
+
+1. accept modern userspace V4L2 QBUF/DQBUF ABI sizes or provide an explicit
+   64-bit-time compatibility wrapper;
+2. expose a consistent plane count at `S_FMT`/`QUERYBUF`;
+3. return `EINVAL`/`ENOTTY` for `V4L2_CID_IS_S_STREAM` unless the relevant
+   module operation exists, instead of calling an invalid instruction.
+
+Do not install guessed FIMC files, run the Android HAL by brute force, or retry
+the control after the documented reboot. Stop.
+
 ## Verdict
 
 **A production camera pipeline needs the proprietary Exynos camera HAL, or a

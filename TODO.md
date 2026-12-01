@@ -6,6 +6,6 @@
 5. Settings > Battery buttons and live readback table are implemented; screenshot: `screenshots/battery-modes.png`.
 6. Quick settings power tile is implemented and screenshot: `screenshots/quick-settings.png`; automated click cycling of medium->extreme remained unverified.
 7. Browser/lock stale-process cause fixed; OOM guard prefers WebKit/app processes, but Discord reboot risk remains hardware/pressure untested.
-8. Remaining hardware-interactive checks: vibration, sensors, camera frame capture and 30-minute drain samples are untested.
+8. Remaining hardware checks: vibration, sensors and 30-minute drain samples are untested. Camera SOC sensors initialize, but frame capture is blocked by V4L2 time64/plane-count ABI issues and a `V4L2_CID_IS_S_STREAM` kernel panic.
 9. A cold-boot timing sample and rebuilt-image boot test are untested; no log_buf_len or cursor cmdline change was applied.
 10. RNDIS reconnect passed. Tinyalsa audio, speaker/music playback, and main-mic playback are verified; mixer state survives repeated streams. Camera research traced the HAL to FIMC-IS, but stock FIMC firmware/setfiles are absent and frame capture remains blocked. Suspend is untested.
