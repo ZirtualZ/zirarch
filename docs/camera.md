@@ -1,38 +1,235 @@
-# Camera research
+# Camera research: SM-G550T
 
-## Live pipeline
+Research date: 2026-11-30. Only read-only repository and live SSH probes were
+performed. No firmware was installed, no V4L2 capture was started, no image or
+partition was written, and `on5-android-blobs/` was not modified.
 
-The live phone exposes `/dev/media0` and Exynos FIMC-IS video nodes:
+## Verdict
 
-- video101: exynos-fimc-is-ss0
-- video102: exynos-fimc-is-ss1
-- video110: exynos-fimc-is-30s
-- video111: exynos-fimc-is-30c
-- video112: exynos-fimc-is-30p
-- video130: exynos-fimc-is-i0s
-- video131: exynos-fimc-is-i0c
-- video132: exynos-fimc-is-i0p
-- video150: exynos-fimc-is-dis
-- video152: exynos-fimc-is-scp
+**A production camera pipeline needs the proprietary Exynos camera HAL, or a
+substantial userspace reimplementation.** The downstream kernel contains and
+probes the FIMC-IS pipeline and all three configured sensor drivers, and it
+creates the expected video/media nodes. The checked stock extraction does not
+contain the FIMC-IS ISP/setfile firmware or the complete HAL dependency set,
+so the open V4L2 capture path cannot yet be verified. Installing only the
+listed vendor/firmware files would not be enough: those are audio/MFC/Bluetooth
+files, not camera firmware.
 
-`media-ctl` and `v4l2-ctl` were absent. A bounded `/dev/video101` read
-was stopped after it hung. No setfile, companion or sensor firmware was
-found in the live filesystem.
+With the currently available artifacts, useful still/preview capture is
+therefore expected to require the Android proprietary camera/HAL stack (via a
+libhybris-style adaptation), not a stock `v4l2-ctl` command alone. A raw sensor
+or FIMC frame through custom open tools remains unproven and is the subject of
+the deferred bounded test in the final section.
 
-## Result
+## Stock file inventory
 
-No safe one-frame capture was proven. No Camera app preview/shutter was
-implemented. It needs a verified FIMC-IS pipeline, sensor setfile and
-firmware, plus a proven frame source and graphics format.
+`stock-full/cameradata` contains:
 
-## Live inventory
+```text
+camera-feature-v5.xml                         6,092 bytes
+datapattern_420sp.yuv                       460,800 bytes
+datapattern_front_420sp.yuv                 259,200 bytes
+ThemeShot/MaskInfo_v3_download.conf           14,569 bytes
+secvision/golfShot/golf_shot_icon.png          23,414 bytes
+secvision/soundshot/sound_shot_icon.png         6,433 bytes
+```
 
-`/dev/media0` exists. Live video nodes are Exynos FIMC-IS nodes:
+`stock-full/vendor/firmware` contains:
 
-- video101/102: sensor sink/source
-- video110/111/112: 30s/30c/30p
-- video130/131/132: i0
-- video150/152: dis/scp
+```text
+bcm43438A1_V0048.0215.hcd       Bluetooth
+es305_fw.bin                    audio DSP
+es305_fw_bypass.bin             audio DSP bypass
+mfc_fw.bin                      MFC video codec
+```
 
-`media-ctl` and `v4l2-ctl` are now part of prepared rootfs packages.
-A live frame read of video101 was hung and was stopped.
+There is no `fimc_is_fw2*`, `fimc_is_lib_isp.bin`, `setfile_*`,
+`companion_fw_*`, or sensor camera firmware in the checked stock extraction.
+The same is true of `system/vendor/firmware`.
+
+## Proprietary camera HAL
+
+The available HAL is `on5-android-blobs/system/lib/hw/camera.exynos3.so`, a
+stripped 32-bit ARM Android 23 ELF. It exports the Samsung hardware module and
+camera-device wrappers, including:
+
+```text
+android::SecCameraHardware
+HAL_camera_device_get_parameters
+HAL_ext_camera_device_open_wrapper
+HMI
+```
+
+Its direct dependencies are:
+
+```text
+libutils.so
+libcutils.so
+libbinder.so
+liblog.so
+libcamera_client.so
+libhardware.so
+libexynosutils.so
+libhwjpeg.so
+libexynosv4l2.so
+libcsc.so
+libion.so
+libexynoscameraexternal.so
+libc++.so
+libdl.so
+libc.so
+libm.so
+```
+
+The checked extraction contains the HAL plus only a subset of these Android
+libraries; it does not contain the Exynos camera/V4L2/CSC/JPEG implementations.
+`camera.exynos3.so` therefore does not reveal firmware paths, sensor IDs, or
+low-level ioctl strings by `strings`: it delegates those details to the
+missing Exynos implementation libraries. In particular, no FIMC firmware
+filename or Samsung private V4L2 ioctl name is embedded in this HAL wrapper.
+
+This matters because a libhybris camera adapter is not enough by itself: the
+same missing bionic runtime, Exynos camera implementation, ion allocator,
+sensor HAL parameters, and service dependencies must be staged from a complete
+stock image.
+
+## Kernel pipeline and firmware names
+
+For Exynos3475, the kernel makefile selects
+`drivers/media/platform/exynos/fimc-is2/`, not the older `fimc-is/` tree.
+The built configuration has:
+
+```text
+CONFIG_MEDIA_CONTROLLER=y
+CONFIG_VIDEO_EXYNOS_FIMC_IS=y
+CONFIG_FIMC_IS_V3_10_0=y
+CONFIG_CAMERA_SENSOR_4EC_OBJ=y
+CONFIG_CAMERA_SENSOR_SR200_OBJ=y
+CONFIG_CAMERA_SENSOR_DB8221A_OBJ=y
+```
+
+This is the Samsung FIMC-IS 3.10.0 hardware path on kernel 3.10, with the
+On5-specific S5K4EC rear sensor and SR200/DB8221A front candidates.
+
+Relevant firmware loader definitions in
+`kernel/drivers/media/platform/exynos/fimc-is2` are:
+
+```text
+FIMC_IS_FW_PATH       "/system/vendor/firmware/"
+FIMC_IS_FW            "fimc_is_fw2.bin"
+FIMC_IS_SETFILE       sensor-specific "setfile_<sensor>.bin"
+FIMC_IS_FW_4H5        "fimc_is_lib_isp.bin"
+```
+
+The generic loader calls `request_firmware()` for `fimc_is_fw2.bin` or the
+selected `sysfs_finfo->load_fw_name`. The 4EC module names
+`setfile_4ec.bin`. Source logic also has optional companion/OIS firmware
+names, but the On5 DT marks both cameras `companion=0`, `ois=0`, and SOC ISP.
+The driver includes Android-era compatibility code that may directly open
+`/system/vendor/firmware/...` or a `/data` dump, then fall back to the kernel
+firmware lookup name. Linux firmware for a `request_firmware()` call is
+normally served from `/lib/firmware`.
+
+The exact ISP firmware used for this rear/front combination cannot be selected
+from the available stock extraction because the binaries are absent. That is
+not a reason to copy a similarly named file from another Samsung device.
+
+## DT and live binding
+
+`kernel/arch/arm/boot/dts/exynos3475-on5_common.dtsi` declares:
+
+| Device | I2C | Sensor | DTS position/ID |
+|---|---:|---|---|
+| Rear S5K4EC | 3-0056 | `samsung,exynos5-fimc-is-sensor-4ec` | position 0, sensor ID 57 |
+| Front SR200 | 4-0020 | `samsung,exynos5-fimc-is-sensor-sr200-soc` | position 1, candidate ID 302 |
+| Front DB8221A | 4-0045 | `samsung,exynos5-fimc-is-sensor-db8221a-soc` | position 1, candidate ID 303 |
+
+The DTS selects a single front candidate by module check, while it still
+instantiates both compatible drivers. The On5 board node advertises two
+cameras, rear ID 57 and front candidate ID 303, but the live phone identified
+the actual front as SR200.
+
+Read-only sysfs confirmed all three I2C drivers are bound:
+
+```text
+3-0056  DRIVER=S5K4EC
+4-0020  DRIVER=sr200_soc
+4-0045  DRIVER=db8221a_soc
+```
+
+The virtual camera attributes report:
+
+```text
+rear_sensorid=57
+rear_camtype=SLSI_S5K4EC_FIMC_IS
+rear_camfw=S5K4EC N
+front_sensorid=302
+front_camtype=SF_SR200PC20M_FIMC_IS
+front_camfw=SR200PC20M N
+```
+
+The `N` fields and absent firmware files are why successful probe binding
+must not be interpreted as successful ISP firmware loading.
+
+The kernel also created:
+
+```text
+/dev/media0
+/dev/video101  exynos-fimc-is-ss0
+/dev/video102  exynos-fimc-is-ss1
+/dev/video110  exynos-fimc-is-30s
+/dev/video111  exynos-fimc-is-30c
+/dev/video112  exynos-fimc-is-30p
+/dev/video130  exynos-fimc-is-i0s
+/dev/video131  exynos-fimc-is-i0c
+/dev/video132  exynos-fimc-is-i0p
+/dev/video150  exynos-fimc-is-dis
+/dev/video152  exynos-fimc-is-scp
+/dev/v4l-subdev0
+```
+
+The MFC scaler/codec nodes are separate and are not camera sensors. The live
+FIMC-IS and sensor platform devices are suspended by runtime PM until use.
+No `dmesg` camera/firmware entries were retained in the current ring.
+
+## Open capture versus proprietary HAL
+
+FIMC-IS is exposed through V4L2/media-controller nodes, but it is a
+Samsung-private, firmware-assisted image pipeline. A stock Linux `v4l2-ctl`
+capture normally needs:
+
+- the matching ISP firmware and per-sensor setfile;
+- clocks, regulators, MCLK, reset/standby GPIOs and sensor module selection;
+- the correct media-controller links and streaming format setup;
+- sensor/ISP private controls and configuration that the Android HAL normally
+  supplies;
+- ion/dma-buf buffers compatible with FIMC-IS and the downstream UAPI.
+
+The node inventory is encouraging for a raw-probe experiment, but it is not
+evidence that direct open V4L2 capture will produce valid pixels. The complete
+stock HAL is the known-good configuration source.
+
+The proprietary path would need the same libhybris/Android 6 runtime described
+in `docs/gpu.md`: bionic libraries, Android services, ion/sync, HWC or buffer
+conversion, and all Exynos camera libraries. Camera buffers could then be
+adapted to Linux apps, but that is an additional custom API/service bridge.
+
+## Deferred test after explicit approval
+
+The required camera files are not in this extraction. Do not guess or borrow
+them. Once an exact SM-G550T stock source is supplied and approved:
+
+1. verify each ISP/setfile filename and SHA-256;
+2. install only the requested file names at `/lib/firmware` and, if the
+   downstream direct-open code still requires it, bind or copy the exact
+   `/system/vendor/firmware` path;
+3. install `v4l-utils`;
+4. run `media-ctl -p` and save the media graph;
+5. make one bounded `timeout 10` capture attempt per confirmed sensor/output
+   node, with device/format/link settings determined from the graph;
+6. record exact command, return code, stderr, firmware messages, and output
+   size/hash;
+7. do not continue to another reboot, package install, or firmware change
+   without a separate approval.
+
+Until that approval and complete firmware set exist: **stop**.
