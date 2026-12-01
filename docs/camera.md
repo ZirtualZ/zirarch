@@ -94,11 +94,11 @@ The size proves the storage requirement, not the chroma plane byte order;
 `libexynoscameraexternal.so` explicitly names NV21/YUV420SP in its live
 allocation and conversion paths.
 
-### SOC sensor does not mean no FIMC firmware
+### SOC sensor path versus the optional full FIMC-IS chain
 
 This build does **not** use `CONFIG_USE_DIRECT_IS_CONTROL`. In
 `include/fimc-is-config.h`, that means it defines `ENABLE_IS_CORE`. The
-FIMC-IS power/open path therefore:
+full FIMC-IS chain power/open path therefore:
 
 1. calls `fimc_is_sec_run_fw_sel(...)`;
 2. calls `fimc_is_ischain_loadfirm(...)`;
@@ -107,14 +107,17 @@ FIMC-IS power/open path therefore:
 4. later calls `fimc_is_itf_setfile(module->setfile_name)`; the S5K4EC module
    names `setfile_4ec.bin`.
 
-The SOC sensor's internal ISP supplies YUV and is selected through the
-sensor/flite path, but it does not remove the Exynos FIMC chain's own A5/IS
-firmware and setfile requirements in this build. A full stock firmware tree
-still contains no `fimc_is_fw2.bin`, `setfile_4ec.bin`, SR200 setfile, or
-`fimc_is_lib_isp.bin`, so the bounded open test is still expected to fail at
-power/open or first stream setup unless another exact SM-G550T source supplies
-those files. This verifies the firmware path from source rather than relying
-on the sensor's output format.
+The SOC sensor's internal ISP supplies YUV through the separate
+`exynos-fimc-is-ss0` (`/dev/video101`) or `ss1` (`/dev/video102`) path.
+`libexynoscameraexternal.so` uses that sensor/flite path for its raw preview
+and YUV snapshot. Opening and initializing those sensor nodes does **not**
+reach `fimc_is_ischain_loadfirm` or `fimc_is_itf_setfile`; those are full
+ischain paths reached through the later 3AA/ISP/SCP nodes.
+
+Thus the missing `fimc_is_fw2.bin`/setfile files are real blockers for the
+full chain, but they are not the first blocker for a raw SOC-sensor frame.
+Item 3 below verifies the sensor-only path live and isolates that first
+blocker.
 
 ## 2026-11-30, prompt A item 2: live V4L2 inventory
 
@@ -178,6 +181,109 @@ HAL remain documented in item 1.
 No media link can be configured from `/dev/media0` for the camera because the
 camera does not participate in that graph. A useful V4L2 query requires the
 HAL sequence to select the encoded rear/front input before querying controls.
+
+## 2026-11-30, prompt A item 3: bounded rear/front frame attempts
+
+A temporary C probe reproduced the stock HAL's sensor path with the stock
+Samsung controls and an ION DMABUF. It was compiled on the phone with:
+
+```sh
+cc -I/tmp -O2 -Wall -Wextra -std=c11 \
+  -D_TIME_BITS=32 -D_FILE_OFFSET_BITS=32 \
+  -o /tmp/camera-probe /tmp/camera-probe.c
+```
+
+The 32-bit ABI flags are mandatory. Debian's default armhf V4L2 header makes
+`struct v4l2_buffer` 80 bytes because `timeval.tv_sec` is 64-bit, while the
+stock Android HAL and live kernel ioctl table use the 68-byte 3.10 layout.
+The stock Android binary issues `VIDIOC_QBUF` as `0xc044560f`, not Debian's
+`0xc050560f`; the same shift explains the earlier `ENOTTY`.
+
+The rear command was:
+
+```sh
+timeout 10 /tmp/camera-probe /dev/video101 0x39 /tmp/camera-rear.nv21
+```
+
+Observed sequence:
+
+```text
+S_INPUT 0x20000039
+S_CTRL V4L2_CID_CAPTURE (0x009a092e) = 1
+S_FMT NM21 640x480
+REQBUFS count=1
+```
+
+Kernel evidence:
+
+```text
+sensor PID 0x4EC0, revision 0x0011, vendor 0x0A08
+sensor_4ec_init
+fimc_is_sensor_s_input(57, 2):0
+sensor_4ec_s_capture_mode: 1
+sensor_4ec_s_format: VGA Capture, 640x480
+```
+
+With one queue descriptor the kernel returned:
+
+```text
+Allocated 1 buffers, 3 plane(s) each
+Incorrect planes array length, expected 3, got 1
+```
+
+The probe was corrected to queue three DMABUF plane descriptors. That `QBUF`
+then passed the initial stock ABI/plane checks. The next HAL-required
+operation:
+
+```text
+S_CTRL V4L2_CID_IS_S_STREAM (0x009a100e) = 1
+```
+
+caused an undefined-instruction kernel panic and software reboot from the
+FIMC sensor control path before `VIDIOC_STREAMON`. The panic record names
+`camera-probe`, carries control ID `0x009a100e` in the exception registers,
+and ends in `sec_reboot (0, sw reset)`. Return code is therefore not available
+after the reboot, and `/tmp/camera-rear.nv21` does not exist (output size 0).
+
+The front command was:
+
+```sh
+timeout 10 /tmp/camera-probe /dev/video102 0x12e /tmp/camera-front.nv21
+```
+
+It reached:
+
+```text
+S_INPUT 0x2000012e
+S_CTRL V4L2_CID_CAPTURE = 1
+S_FMT NM21 640x480
+REQBUFS count=1
+```
+
+The SR200 log confirms:
+
+```text
+sensor_sr200_init
+fimc_is_sensor_s_input(302, 2):0
+V4L2_CID_CAPTURE : 1
+Capture Res Set: 640x480, index 0
+```
+
+The first one-plane stock-time probe returned rc 1 at `QBUF` because the
+driver requires three planes. It produced no frame. A front retry through the
+known-crashing stream-control stage was intentionally not made after the rear
+reboot.
+
+No `request_firmware`, `fimc_is_fw2.bin`, or setfile error occurred during
+either sensor-only sequence. The first live blockers are:
+
+1. a 32/64-bit `v4l2_buffer.timeval` userspace UAPI mismatch on modern Debian;
+2. the SOC sensor reports one NV21 format plane at `S_FMT` but its
+   VideoBuf2 queue requires three QBUF plane descriptors;
+3. after correcting both, the driver panics on the stock HAL's
+   `V4L2_CID_IS_S_STREAM` operation.
+
+Without a frame there is no PNG to convert and no meaningful `shasum`.
 
 ## Verdict
 
