@@ -616,3 +616,61 @@ them. Once an exact SM-G550T stock source is supplied and approved:
    without a separate approval.
 
 Until that approval and complete firmware set exist: **stop**.
+
+## 2026-12-01 live rear/front grab after kernel #20
+
+The kernel safety patch from `builds/zirarch-boot.img` is live as
+`3.10.108-zirarch #20`. A new 32-bit-time tool was compiled on the phone:
+
+```text
+tools/cam-grab.c
+cc -D_TIME_BITS=32 -D_FILE_OFFSET_BITS=32 -O2 -Wall -Wextra
+```
+
+The helper prints each ioctl before calling it, uses `VIDIOC_S_PARM`,
+four MMAP buffers, `V4L2_CID_IS_STREAM`, and always stream-offs/unmaps/closes
+on every exit path.
+
+Rear result:
+
+```text
+device=/dev/video101 sensor=57
+S_INPUT=0x20000039
+S_FMT YUYV 640x480 = 0
+REQBUFS MMAP count=4 = 0
+QUERYBUF/QBUF 0-3 = 0
+S_STREAM=1 = 0
+STREAMON = 0
+DQBUF = 0
+STREAMOFF = 0
+PPM bytes=921615
+```
+
+The first rear PPM was visually unusable because the lens was covered. After
+user confirmation, the rear retry was started once after the final cold-boot
+cycle. The phone lost battery power and went offline before SSH could preserve
+a retry log; no second retry was made.
+
+Front result:
+
+```text
+device=/dev/video102 sensor=302
+S_INPUT=0x2000012e
+S_FMT YUYV 640x480 = 0
+REQBUFS MMAP count=4 = 0
+QUERYBUF/QBUF 0-3 = 0
+S_STREAM=1 = 0
+STREAMON = 0
+DQBUF = 0
+PPM bytes=921615
+STREAMOFF = 0
+```
+
+The final front PPM has 18,754 distinct RGB values and converted to
+`screenshots/camera-test-front.png`. The user confirmed it looks like a real
+front-camera frame.
+
+The final rear retry PNG had only two RGB values and remained unusable.
+No rear PNG is claimed as verified. No ISP/SETFILE was requested during either
+clean front/rear run, and the kernel stayed alive after the clean front stream
+cycle.
