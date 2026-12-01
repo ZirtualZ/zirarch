@@ -1,11 +1,12 @@
 # FieldM known work
-1. Hardware buttons tested on-device: Power 116, Home 172, Back 158, Recents 254, Volume Up 115 and Volume Down 114; `fieldm-keys` is running.
-2. Keyboard stability passed 20 entry/leave/terminal cycles with 0 failures and at most one live `fieldm-kbd`.
-3. Real Power blank/wake and lock/Home unlock passed; lock stays above and restores the previous app. Screenshot: `screenshots/lock-screen.png`.
-4. Battery modes tested live through sysfs: Normal 0-2, Medium 0-1, Extreme 0; Medium/Extreme use `userspace` fallback because 3.10 lacks conservative/powersave.
-5. Settings > Battery buttons and live readback table are implemented; screenshot: `screenshots/battery-modes.png`.
-6. Quick settings power tile is implemented and screenshot: `screenshots/quick-settings.png`; automated click cycling of medium->extreme remained unverified.
-7. Browser/lock stale-process cause fixed; OOM guard prefers WebKit/app processes, but Discord reboot risk remains hardware/pressure untested.
-8. Remaining hardware checks: vibration, sensors and 30-minute drain samples are untested. Camera SOC sensors initialize, but frame capture is blocked by V4L2 time64/plane-count ABI issues and a `V4L2_CID_IS_S_STREAM` kernel panic.
-9. A cold-boot timing sample and rebuilt-image boot test are untested; no log_buf_len or cursor cmdline change was applied.
-10. RNDIS reconnect passed. Tinyalsa audio, speaker/music playback, and main-mic playback are verified; mixer state survives repeated streams. Camera research traced the HAL to FIMC-IS, but stock FIMC firmware/setfiles are absent and frame capture remains blocked. Suspend is untested.
+
+1. Lock raise now happens once on map, plus on focus/window-state loss; the GTK3 lock binary is ported to GTK4.
+2. Status, battery, and lock refresh callbacks skip blanked screens; wake sends a shell refresh command.
+3. Recents closes now use `_NET_CLOSE_WINDOW` plus a 2-second existence check, and `_NET_CLIENT_LIST` PropertyNotify refreshes the open view immediately.
+4. Browser downloads use the destination/suggested filename and `fieldm-notify` argv; finish/fail notices are connected.
+5. Settings/desktop split remains deferred: no behavior-changing page split was applied.
+6. Clock app and RTC alarm helper/service removed; remaining desktop entries: Terminal, Files, Browser, Settings, Apps, Packages, Music, Camera (camera entry present); remaining Zirarch helpers include audio, battery, boot mode, browser, camera, clock sync, jack, memory guard, power, backup/restore, suspend, update, tinyplay, and RNDIS.
+7. Touch targets use 48 px minimum; CSS `:active` feedback responds at 50 ms; CSS light/dark palettes remain mirrored.
+8. Shell launch actions log tap-to-dispatch elapsed microseconds for Settings, Browser, Terminal, Music, Files, and Packages.
+9. Quick settings includes brightness and volume scales; volume writes the active tinymix control.
+10. Camera frame capture remains blocked; live FieldM visual checks were blocked by a broken X/boot-mode restart at the end of this pass. B and C code is committed/pending push.
