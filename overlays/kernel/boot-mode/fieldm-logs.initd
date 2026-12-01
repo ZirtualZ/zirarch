@@ -13,7 +13,7 @@ start()
 	mountpoint -q /var/log/fieldm || mount -t tmpfs -o mode=0750,size=8M tmpfs /var/log/fieldm
 
 	for log in fieldm-keys fieldm-keyboard fieldm-imd fieldm-desktop \
-		fieldm-hwtest fieldm-clock; do
+		fieldm-hwtest; do
 		ln -sf "/var/log/fieldm/$log.log" "/var/log/$log.log" 2>/dev/null || :
 	done
 	[ -e /var/log/Xorg.0.log ] && mv /var/log/Xorg.0.log /var/log/fieldm/Xorg.0.log.prev 2>/dev/null || :

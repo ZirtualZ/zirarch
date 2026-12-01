@@ -208,14 +208,8 @@ install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/fieldm-browser" \
 	"$ROOT_DIR/usr/bin/fieldm-browser"
 install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/fieldm-lock" \
 	"$ROOT_DIR/usr/bin/fieldm-lock"
-install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/fieldm-clock" \
-	"$ROOT_DIR/usr/bin/fieldm-clock"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-suspend" \
 	"$ROOT_DIR/usr/bin/zirarch-suspend"
-install -m 755 "$KERNEL_DIR/boot-mode/zirarch-alarm" \
-	"$ROOT_DIR/usr/bin/zirarch-alarm"
-install -m 755 "$KERNEL_DIR/boot-mode/zirarch-alarm.initd" \
-	"$ROOT_DIR/etc/init.d/zirarch-alarm"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-update" \
 	"$ROOT_DIR/usr/bin/zirarch-update"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-backup" \
@@ -238,8 +232,6 @@ install -m 755 "$KERNEL_DIR/boot-mode/zirarch-camera" \
 	"$ROOT_DIR/usr/bin/zirarch-camera"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-suspend.initd" \
 	"$ROOT_DIR/etc/init.d/zirarch-suspend"
-install -m 755 "$KERNEL_DIR/boot-mode/zirarch-alarm.initd" \
-	"$ROOT_DIR/etc/init.d/zirarch-alarm"
 install -m 644 "$PROJECT_DIR/FieldM/data/fieldm.css" \
 	"$ROOT_DIR/usr/share/fieldm/fieldm.css"
 
@@ -295,8 +287,6 @@ install -m 755 "$KERNEL_DIR/boot-mode/zirarch-suspend" \
 	"$ROOT_DIR/usr/bin/zirarch-suspend"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-suspend.initd" \
 	"$ROOT_DIR/etc/init.d/zirarch-suspend"
-install -m 755 "$KERNEL_DIR/boot-mode/zirarch-alarm" \
-	"$ROOT_DIR/usr/bin/zirarch-alarm"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-early-boot.initd" \
 	"$ROOT_DIR/etc/init.d/zirarch-early-boot"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-haveged.initd" \
@@ -316,14 +306,8 @@ install -m 644 "$KERNEL_DIR/boot-mode/zirarch-browser.desktop" \
 	"$ROOT_DIR/usr/share/applications/zirarch-browser.desktop"
 install -m 644 "$PROJECT_DIR/FieldM/data/packages.desktop" \
 	"$ROOT_DIR/usr/share/applications/packages.desktop"
-install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/fieldm-clock" \
-	"$ROOT_DIR/usr/bin/fieldm-clock"
-install -m 644 "$PROJECT_DIR/FieldM/clock.desktop" \
-	"$ROOT_DIR/usr/share/applications/clock.desktop"
 install -m 644 "$PROJECT_DIR/FieldM/camera.desktop" \
 	"$ROOT_DIR/usr/share/applications/camera.desktop"
-install -m 644 "$PROJECT_DIR/FieldM/clock.desktop" \
-	"$ROOT_DIR/usr/share/applications/clock.desktop"
 sed -i \
 	-e '/need devfs/d' \
 	-e '/need udev/d' \
@@ -646,7 +630,7 @@ done
 for service in zirarch-rndis dbus zirarch-x11-refresh zirarch-jack zirarch-memory-guard zramswap \
 	zirarch-clock-sync zirarch-sshd wifi-link \
 	wpa-supplicant-zirarch zirarch-boot-mode zirarch-battery \
-	zirarch-haveged zirarch-clock zirarch-suspend zirarch-alarm elogind; do
+	zirarch-haveged zirarch-clock zirarch-suspend elogind; do
 	[ -e "$ROOT_DIR/etc/init.d/$service" ] ||
 		die "required OpenRC service is missing: $service"
 	chroot "$ROOT_DIR" /sbin/rc-update add "$service" default

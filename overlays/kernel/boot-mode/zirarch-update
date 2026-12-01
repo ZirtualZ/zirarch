@@ -18,9 +18,6 @@ for repo in /root/zirarch /mnt/zirarch/zirarch; do
 	install -m 755 "$repo/FieldM/fieldm-packages" /usr/bin/fieldm-packages
 	install -m 755 "$repo/FieldM/fieldm-keys" /usr/bin/fieldm-keys
 	install -m 755 "$repo/FieldM/fieldm-kbd" /usr/bin/fieldm-kbd
-	if [ -f "$repo/FieldM/fieldm-clock" ]; then
-		install -m 755 "$repo/FieldM/fieldm-clock" /usr/bin/fieldm-clock
-	fi
 	rc-service fieldm-keys restart >/dev/null 2>&1 || true
 	echo "update complete"
 	exit 0

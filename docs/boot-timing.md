@@ -49,7 +49,6 @@ reached; first-frame work remains about 23 s after boot.
 | zramswap | Optional memory compression after FieldM |
 | zirarch-battery | Battery notices/power |
 | zirarch-suspend | Screen suspend toggle (default off) |
-| zirarch-alarm | Next RTC alarm setup |
 
 ## SSH recovery
 
