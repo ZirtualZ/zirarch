@@ -4,6 +4,118 @@ Research date: 2026-11-30. Only read-only repository and live SSH probes were
 performed. No firmware was installed, no V4L2 capture was started, no image or
 partition was written, and `on5-android-blobs/` was not modified.
 
+## 2026-11-30, prompt A item 1: stock HAL and firmware-path trace
+
+The newly supplied `stock-full/lib` confirms the old
+`SecCameraHardware`/SOC-sensor implementation:
+
+- `camera.exynos3.so` constructs `SecCameraHardware` and resolves the main
+  camera implementation from `libexynoscameraexternal.so`.
+- `libexynoscameraexternal.so` contains the `FLiteV4l2` path, including
+  `S_INPUT`, `VIDIOC_S_FMT`, `REQBUFS`, queue/dequeue, stream controls, AF,
+  snapshot, and NV21 conversion.
+- `libexynosv4l2.so` is the generic V4L2 wrapper; it opens
+  `/dev/video%d` and dispatches the standard ioctls.
+- `libexynosutils.so` and `libseccameracore.so` contain the format conversion
+  and YUV/JPEG helpers. The supported string table includes NV21, NV12, YV12,
+  YUYV, and JPEG, while the camera path explicitly selects YUV420SP/NV21 for
+  Android preview and raw YUV snapshot buffers.
+
+### Nodes and selection
+
+The disassembled HAL initialization picks:
+
+| Camera | Device | Sensor sysfs | Live sensor ID | `S_INPUT` value |
+|---|---|---|---:|---:|
+| rear | `/dev/video101` | `/sys/class/camera/rear/rear_sensorid` | 57 (`0x39`) | `0x20000039` |
+| front | `/dev/video102` | `/sys/class/camera/front/front_sensorid` | 302 (`0x12e`) | `0x2000012e` |
+
+The HAL ORs the live sensor ID with `0x20000000` before
+`VIDIOC_S_INPUT`. The high bit is a FIMC-IS convention consumed by the
+downstream driver; it must not be replaced with plain input 0.
+
+### Stream and capture order
+
+The static sequence in `FLiteV4l2` is:
+
+1. Open the selected `/dev/video101` or `/dev/video102`.
+2. Read the live rear/front sensor ID from camera sysfs and issue
+   `VIDIOC_S_INPUT` with `0x20000000 | sensor_id`.
+3. Set `V4L2_CID_CAPTURE` (`0x009a092e`) to 0 for preview or 1 for capture.
+4. Set a 204-byte single-plane `v4l2_format`: width/height, buffer type
+   `V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE` (9), planes, and the selected FourCC.
+5. For preview, issue `VIDIOC_S_PARM` with a `V4L2_BUF_TYPE_VIDEO_CAPTURE`
+   time-per-frame derived from the requested frame rate.
+6. Issue `VIDIOC_REQBUFS` with `V4L2_MEMORY_DMABUF` (2) for the HAL's
+   ion/gralloc-backed plane buffers.
+7. Allocate/query/export buffers, queue every buffer, then call the wrapper's
+   stream function.
+8. Stream-on sets `V4L2_CID_IS_S_STREAM` (`0x009a100e`) to 1 before
+   `VIDIOC_STREAMON`; stream-off reverses that with 0 and `VIDIOC_STREAMOFF`.
+9. Preview dequeues a frame and either converts/scales it through the Exynos
+   CSC helper or posts it to the Android native window. Snapshot keeps a YUV
+   buffer for JPEG conversion.
+
+Other recovered Samsung controls include:
+
+```text
+0x009a093f  V4L2_CID_CAM_SINGLE_AUTO_FOCUS
+0x009a0943  V4L2_CID_CAMERA_TRANSFER
+0x009a3022  V4L2_CID_CAMERA_POSTVIEW_TRANSFER
+0x080000d1  V4L2_CID_CAMERA_SET_DUAL_CAPTURE
+0x08000076  V4L2_CID_CAMERA_CANCEL_AUTO_FOCUS
+```
+
+`V4L2_CID_IS_LOAD_FW`, `V4L2_CID_IS_INIT_PARAM`, and the large
+`V4L2_CID_IS_*` command family are available in the downstream UAPI, but the
+old SoC HAL's preview entry path above does not explicitly issue the firmware
+control: firmware loading occurs implicitly during the kernel power/open
+sequence.
+
+### Formats and sizes
+
+`camera-feature-v5.xml` identifies the tested/advertised path:
+
+```text
+rear still:       2576x1932 default, 2560x1440, 2048x1536, 1280x720...
+front still:      1600x1200 default
+rear preview:     1280x720, 960x720, 720x720
+front video:      640x480 or 320x240
+```
+
+The test-pattern byte counts are consistent with 8-bit 4:2:0 semiplanar YUV:
+
+```text
+460800 = 640 * 480 * 3/2  (rear, NV21/NV12 layout)
+259200 = 480 * 360 * 3/2  (front, not 640x480)
+```
+
+The size proves the storage requirement, not the chroma plane byte order;
+`libexynoscameraexternal.so` explicitly names NV21/YUV420SP in its live
+allocation and conversion paths.
+
+### SOC sensor does not mean no FIMC firmware
+
+This build does **not** use `CONFIG_USE_DIRECT_IS_CONTROL`. In
+`include/fimc-is-config.h`, that means it defines `ENABLE_IS_CORE`. The
+FIMC-IS power/open path therefore:
+
+1. calls `fimc_is_sec_run_fw_sel(...)`;
+2. calls `fimc_is_ischain_loadfirm(...)`;
+3. loads `/data/media/0/fimc_is_fw2.bin` if present, otherwise
+   `request_firmware(sysfs_finfo->load_fw_name)`;
+4. later calls `fimc_is_itf_setfile(module->setfile_name)`; the S5K4EC module
+   names `setfile_4ec.bin`.
+
+The SOC sensor's internal ISP supplies YUV and is selected through the
+sensor/flite path, but it does not remove the Exynos FIMC chain's own A5/IS
+firmware and setfile requirements in this build. A full stock firmware tree
+still contains no `fimc_is_fw2.bin`, `setfile_4ec.bin`, SR200 setfile, or
+`fimc_is_lib_isp.bin`, so the bounded open test is still expected to fail at
+power/open or first stream setup unless another exact SM-G550T source supplies
+those files. This verifies the firmware path from source rather than relying
+on the sensor's output format.
+
 ## Verdict
 
 **A production camera pipeline needs the proprietary Exynos camera HAL, or a
