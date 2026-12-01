@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Camera
+GenericName=Camera
+Exec=fieldm-camera
+Terminal=false
+Categories=AudioVideo;Video;

@@ -10,10 +10,14 @@ PREFIX ?= /usr/local
 BINDIR ?= $(PREFIX)/bin
 XSESSIONDIR ?= /usr/share/xsessions
 DESTDIR ?=
+CAMD_TIME_FLAGS =
+ifeq ($(shell uname -m),armv7l)
+CAMD_TIME_FLAGS = -D_TIME_BITS=32 -D_FILE_OFFSET_BITS=32
+endif
 
 .PHONY: all clean install check-gtk check-applications
 
-all: simple-desktop fieldm-packages fieldm-keys fieldm-kbd fieldm-lock fieldm-music
+all: simple-desktop fieldm-packages fieldm-keys fieldm-kbd fieldm-lock fieldm-music fieldm-camera fieldm-photos
 
 GTK3_CFLAGS = $(shell $(PKG_CONFIG) --cflags gtk+-3.0 webkit2gtk-4.1 2>/dev/null)
 GTK3_LIBS = $(shell $(PKG_CONFIG) --libs gtk+-3.0 webkit2gtk-4.1 2>/dev/null)
@@ -70,6 +74,18 @@ fieldm-browser: src/fieldm-browser.c
 	$(CC) $(CFLAGS) $(GTK3_CFLAGS) -std=c11 -o $@ src/fieldm-browser.c \
 		$(LDLIBS) $(GTK3_LIBS)
 
+fieldm-camera: src/camera.c
+	$(CC) $(CFLAGS) $(GTK_CFLAGS) -std=c11 -o $@ src/camera.c \
+		$(LDLIBS) $(GTK_LIBS)
+
+fieldm-photos: src/photos.c
+	$(CC) $(CFLAGS) $(GTK_CFLAGS) -std=c11 -o $@ src/photos.c \
+		$(LDLIBS) $(GTK_LIBS) -lgdk_pixbuf-2.0
+
+fieldm-camd:
+	$(CC) $(CFLAGS) $(CAMD_TIME_FLAGS) -std=c11 -o $@ ../tools/fieldm-camd.c \
+		$(LDLIBS)
+
 install: all fieldm-browser
 	install -Dm755 simple-desktop "$(DESTDIR)$(BINDIR)/simple-desktop"
 	install -Dm755 fieldm-packages "$(DESTDIR)$(BINDIR)/fieldm-packages"
@@ -78,6 +94,9 @@ install: all fieldm-browser
 	install -Dm755 fieldm-browser "$(DESTDIR)$(BINDIR)/fieldm-browser"
 	install -Dm755 fieldm-lock "$(DESTDIR)$(BINDIR)/fieldm-lock"
 	install -Dm755 fieldm-music "$(DESTDIR)$(BINDIR)/fieldm-music"
+	install -Dm755 fieldm-camera "$(DESTDIR)$(BINDIR)/fieldm-camera"
+	install -Dm755 fieldm-photos "$(DESTDIR)$(BINDIR)/fieldm-photos"
+	install -Dm755 fieldm-camd "$(DESTDIR)$(BINDIR)/fieldm-camd"
 	install -Dm644 data/fieldm.css "$(DESTDIR)/usr/share/fieldm/fieldm.css"
 	install -Dm755 scripts/fieldm-hwprobe \
 		"$(DESTDIR)/usr/lib/fieldm/hwprobe"
@@ -87,6 +106,10 @@ install: all fieldm-browser
 		"$(DESTDIR)$(XSESSIONDIR)/field-desktop.desktop"
 	install -Dm644 data/packages.desktop \
 		"$(DESTDIR)/usr/share/applications/packages.desktop"
+	install -Dm644 camera.desktop \
+		"$(DESTDIR)/usr/share/applications/camera.desktop"
+	install -Dm644 photos.desktop \
+		"$(DESTDIR)/usr/share/applications/photos.desktop"
 
 clean:
-	rm -f simple-desktop fieldm-packages fieldm-keys fieldm-kbd fieldm-browser fieldm-lock fieldm-music
+	rm -f simple-desktop fieldm-packages fieldm-keys fieldm-kbd fieldm-browser fieldm-lock fieldm-music fieldm-camera fieldm-photos fieldm-camd

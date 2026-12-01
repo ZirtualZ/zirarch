@@ -617,6 +617,35 @@ them. Once an exact SM-G550T stock source is supplied and approved:
 
 Until that approval and complete firmware set exist: **stop**.
 
+## 2026-12-01 live FieldM Camera/Photos test
+
+`tools/fieldm-camd.c` owns the V4L2 sequence and streams RGB24 frames behind
+a header. It uses 32-bit-time flags, MMAP buffers, a lock file, skip-count
+handling, a 60-second idle exit, and cleanup on stream/signal failure.
+
+Live front helper result:
+
+```text
+fieldm-camd --cam front --size 640x480 --skip 2
+bytesused=0
+nonzero=0/0
+lock clean after timeout
+no reboot
+```
+
+The GTK4 Camera app launched and was visible, but the live front preview was
+reported as not visible: the screen remained dark. The app was closed and
+`fieldm-camd` was confirmed absent. Therefore:
+
+- Front helper streaming: not live-preview verified.
+- Photos app saving/opening: untested.
+- Three photos: untested.
+- Rear switch/frame: untested.
+- Close-time camera release: helper lock/pgrep check passed after closing.
+
+No camera PNG or PPM is committed. The earlier front PPM/PNG evidence remains
+excluded.
+
 ## 2026-12-01 live rear/front grab after kernel #20
 
 The kernel safety patch from `builds/zirarch-boot.img` is live as
@@ -674,3 +703,31 @@ The final rear retry PNG had only two RGB values and remained unusable.
 No rear PNG is claimed as verified. No ISP/SETFILE was requested during either
 clean front/rear run, and the kernel stayed alive after the clean front stream
 cycle.
+
+## 2026-12-01 FieldM Camera and Photos source
+
+`tools/fieldm-camd.c` is a 32-bit-time single-instance streaming helper.
+It accepts `--cam front|rear`, `--size WxH`, and `--skip N`, uses MMAP
+buffers, prints a `W H RGB_SIZE` header followed by RGB24 frames, and reports
+`bytesused/nonzero` on stderr. It holds `/run/fieldm-camd.lock`, stream-offs
+and unmaps all buffers in cleanup, and exits after 60 seconds idle.
+
+`FieldM/src/camera.c` is a GTK4/Cairo preview and shutter app. It defaults to
+front, labels rear as experimental, starts/stops `fieldm-camd`, saves JPEG
+photos under `/root/Pictures`, and opens `fieldm-photos`.
+
+`FieldM/src/photos.c` is a GTK4 thumbnail viewer with newest-first JPEG
+listing, disk thumbnails under `/root/.cache/fieldm-photos`, full-screen
+view, swipe navigation, and delete.
+
+Live testing status:
+
+```text
+fieldm-camd front streamed and produced 26.7 MB of stdout total, but
+VIDIOC_DQBUF reported bytesused=0 and no live preview was visible.
+fieldm-camera showed a dark/blank preview.
+The user confirmed the front preview was not live.
+No shutter/photo test was performed.
+Rear preview and photo save/view tests remain untested.
+fieldm-camd and fieldm-camera were terminated; no live helper or lock remains.
+```

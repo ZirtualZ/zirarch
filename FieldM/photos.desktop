@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Photos
+GenericName=Photo viewer
+Exec=fieldm-photos
+Terminal=false
+Categories=Graphics;Viewer;

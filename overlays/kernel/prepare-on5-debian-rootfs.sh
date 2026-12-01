@@ -228,6 +228,13 @@ install -m 755 "$KERNEL_DIR/boot-mode/zirarch-music" \
 	"$ROOT_DIR/usr/bin/zirarch-music"
 install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/fieldm-music" \
 	"$ROOT_DIR/usr/bin/fieldm-music"
+install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/fieldm-camera" \
+	"$ROOT_DIR/usr/bin/fieldm-camera"
+install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/fieldm-photos" \
+	"$ROOT_DIR/usr/bin/fieldm-photos"
+chroot "$ROOT_DIR" /usr/bin/make -C /usr/src/zirarch/FieldM fieldm-camd
+install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/fieldm-camd" \
+	"$ROOT_DIR/usr/bin/fieldm-camd"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-suspend.initd" \
 	"$ROOT_DIR/etc/init.d/zirarch-suspend"
 install -m 644 "$PROJECT_DIR/FieldM/data/fieldm.css" \
@@ -304,6 +311,14 @@ install -m 644 "$KERNEL_DIR/boot-mode/zirarch-browser.desktop" \
 	"$ROOT_DIR/usr/share/applications/zirarch-browser.desktop"
 install -m 644 "$PROJECT_DIR/FieldM/data/packages.desktop" \
 	"$ROOT_DIR/usr/share/applications/packages.desktop"
+install -m 644 "$PROJECT_DIR/FieldM/camera.desktop" \
+	"$ROOT_DIR/usr/share/applications/camera.desktop"
+install -m 644 "$PROJECT_DIR/FieldM/photos.desktop" \
+	"$ROOT_DIR/usr/share/applications/photos.desktop"
+install -m 644 "$PROJECT_DIR/FieldM/camera.desktop" \
+	"$ROOT_DIR/usr/share/applications/camera.desktop"
+install -m 644 "$PROJECT_DIR/FieldM/photos.desktop" \
+	"$ROOT_DIR/usr/share/applications/photos.desktop"
 sed -i \
 	-e '/need devfs/d' \
 	-e '/need udev/d' \
