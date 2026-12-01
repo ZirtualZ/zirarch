@@ -39,7 +39,7 @@ install -m 755 "$ANDROID_BLOBS/stock-full/vendor/firmware/es305_fw_bypass.bin" \
 find /proc/sys/fs/binfmt_misc -maxdepth 1 -type f -name 'qemu-arm*' \
 	-exec grep -lx enabled {} + | grep -q . ||
 	die "arm binfmt is not enabled; install qemu-user-static binfmt support"
-for firmware in bcmdhd_sta.bin nvram_net.txt; do
+for firmware in bcmdhd_sta.bin bcmdhd_apsta.bin nvram_net.txt; do
 	[ -s "$ANDROID_BLOBS/etc/wifi/$firmware" ] ||
 		die "missing stock Wi-Fi blob: $ANDROID_BLOBS/etc/wifi/$firmware"
 done
@@ -348,7 +348,7 @@ install -m 644 "$ANDROID_BLOBS/stock-full/etc/mixer_paths.xml" \
 	"$ROOT_DIR/usr/share/zirarch/mixer_paths.xml"
 install -m 644 "$ANDROID_BLOBS/stock-full/etc/audio_policy.conf" \
 	"$ROOT_DIR/usr/share/zirarch/audio_policy.conf"
-for firmware in bcmdhd_sta.bin nvram_net.txt; do
+for firmware in bcmdhd_sta.bin bcmdhd_apsta.bin nvram_net.txt; do
 	install -m 644 "$ANDROID_BLOBS/etc/wifi/$firmware" \
 		"$ROOT_DIR/lib/firmware/$firmware"
 	install -m 644 "$ANDROID_BLOBS/etc/wifi/$firmware" \

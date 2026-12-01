@@ -42,7 +42,14 @@ stop_gate()
 
 status_gate()
 {
-	if [ -f "$STATE/running" ]; then
+	running=0
+	if [ -f "$STATE/running" ] &&
+		[ -d /sys/class/net/ap0 ] &&
+		pgrep -x hostapd >/dev/null 2>&1 &&
+		iw dev ap0 info 2>/dev/null | grep -q 'type AP'; then
+		running=1
+	fi
+	if [ "$running" -eq 1 ]; then
 		echo "hotspot=on"
 	else
 		echo "hotspot=off"
@@ -64,6 +71,17 @@ status_gate()
 start_gate()
 {
 	[ -r "$CONF" ] || die "configuration is missing: $CONF"
+	if [ -s /sys/module/dhd/parameters/firmware_path ]; then
+		firmware=$(cat /sys/module/dhd/parameters/firmware_path)
+		case "$firmware" in
+			*STA*|*sta*|bcmdhd_sta.bin)
+				# The current DHD firmware can already be loaded before this check.
+				# Prefer APSTA when it is available.
+				[ -r /vendor/etc/wifi/bcmdhd_apsta.bin ] &&
+					echo /vendor/etc/wifi/bcmdhd_apsta.bin >/sys/module/dhd/parameters/firmware_path 2>/dev/null || true
+				;;
+		esac
+	fi
 	upstream_ssid=
 	upstream_password=
 	hotspot_ssid=
