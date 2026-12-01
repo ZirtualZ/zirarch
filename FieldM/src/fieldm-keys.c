@@ -28,10 +28,13 @@ enum {
     CMD_HOME = 3,
     CMD_RECENTS = 4,
     CMD_POWER = 6,
+    CMD_REFRESH = 8,
     MAX_INPUT_DEVICES = 64,
     RESTART_HOLD_MS = 5000,
     POWER_TAP_MS = 1000
 };
+
+static void send_command_in_child(long command);
 
 enum {
     KEY_RECENT_SAMSUNG = 254,
@@ -239,6 +242,7 @@ static void toggle_power(void)
         write_integer_file(fb_path, 0);
         write_integer_file(brightness_path, brightness > 0 ? brightness : 134);
         unlink(state_path);
+        send_command_in_child(CMD_REFRESH);
         screen_blanked = 0;
         pid_t lock = fork();
         if (lock == 0) {

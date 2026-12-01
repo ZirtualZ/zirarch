@@ -4,5 +4,6 @@
 #include "gtk_shell_internal.h"
 
 void settings_open(ShellState *state);
+void settings_refresh_on_wake(ShellState *state);
 
 #endif

@@ -794,6 +794,9 @@ static GtkWidget *apps_page(ShellState *state)
 
 static gboolean battery_refresh_table(gpointer data)
 {
+    if (access("/run/fieldm-screen-blanked", F_OK) == 0) {
+        return G_SOURCE_REMOVE;
+    }
     GtkLabel *label = GTK_LABEL(data);
     char table[512];
     char cores[4][16];
@@ -1460,6 +1463,28 @@ static GtkWidget *about_page(void)
                      G_CALLBACK(update_clicked), NULL);
     gtk_box_append(GTK_BOX(page), update);
     return page;
+}
+
+static gboolean refresh_battery_widget(GtkWidget *widget)
+{
+    gpointer table = g_object_get_data(G_OBJECT(widget), "battery-table");
+    if (table != NULL) {
+        battery_refresh_table(table);
+        return TRUE;
+    }
+    for (GtkWidget *child = gtk_widget_get_first_child(widget); child != NULL;
+         child = gtk_widget_get_next_sibling(child)) {
+        if (refresh_battery_widget(child)) return TRUE;
+    }
+    return FALSE;
+}
+
+void settings_refresh_on_wake(ShellState *state)
+{
+    if (state != NULL && state->settings != NULL &&
+        gtk_widget_get_visible(state->settings)) {
+        refresh_battery_widget(state->settings);
+    }
 }
 
 static void open_section(GtkButton *button, gpointer data)
