@@ -17,7 +17,7 @@ endif
 
 .PHONY: all clean install check-gtk check-applications
 
-all: simple-desktop fieldm-packages fieldm-keys fieldm-kbd fieldm-lock fieldm-music fieldm-camera fieldm-photos
+all: simple-desktop fieldm-packages fieldm-keys fieldm-kbd fieldm-lock fieldm-music fieldm-camera fieldm-photos fieldm-gate
 
 GTK3_CFLAGS = $(shell $(PKG_CONFIG) --cflags gtk+-3.0 webkit2gtk-4.1 2>/dev/null)
 GTK3_LIBS = $(shell $(PKG_CONFIG) --libs gtk+-3.0 webkit2gtk-4.1 2>/dev/null)
@@ -82,6 +82,10 @@ fieldm-photos: src/photos.c
 	$(CC) $(CFLAGS) $(GTK_CFLAGS) -std=c11 -o $@ src/photos.c \
 		$(LDLIBS) $(GTK_LIBS) -lgdk_pixbuf-2.0
 
+fieldm-gate: src/gate.c
+	$(CC) $(CFLAGS) $(GTK_CFLAGS) -std=c11 -o $@ src/gate.c \
+		$(LDLIBS) $(GTK_LIBS)
+
 fieldm-camd:
 	$(CC) $(CFLAGS) $(CAMD_TIME_FLAGS) -std=c11 -o $@ ../tools/fieldm-camd.c \
 		$(LDLIBS)
@@ -96,6 +100,7 @@ install: all fieldm-browser
 	install -Dm755 fieldm-music "$(DESTDIR)$(BINDIR)/fieldm-music"
 	install -Dm755 fieldm-camera "$(DESTDIR)$(BINDIR)/fieldm-camera"
 	install -Dm755 fieldm-photos "$(DESTDIR)$(BINDIR)/fieldm-photos"
+	install -Dm755 fieldm-gate "$(DESTDIR)$(BINDIR)/fieldm-gate"
 	install -Dm755 fieldm-camd "$(DESTDIR)$(BINDIR)/fieldm-camd"
 	install -Dm644 data/fieldm.css "$(DESTDIR)/usr/share/fieldm/fieldm.css"
 	install -Dm755 scripts/fieldm-hwprobe \
@@ -110,6 +115,8 @@ install: all fieldm-browser
 		"$(DESTDIR)/usr/share/applications/camera.desktop"
 	install -Dm644 photos.desktop \
 		"$(DESTDIR)/usr/share/applications/photos.desktop"
+	install -Dm644 gate.desktop \
+		"$(DESTDIR)/usr/share/applications/gate.desktop"
 
 clean:
-	rm -f simple-desktop fieldm-packages fieldm-keys fieldm-kbd fieldm-browser fieldm-lock fieldm-music fieldm-camera fieldm-photos fieldm-camd
+	rm -f simple-desktop fieldm-packages fieldm-keys fieldm-kbd fieldm-browser fieldm-lock fieldm-music fieldm-camera fieldm-photos fieldm-gate fieldm-camd

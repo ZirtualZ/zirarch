@@ -45,6 +45,7 @@ EOF
 
 PACKAGES="alpine-baselayout apk-tools openrc openssh fastfetch \
 	wpa_supplicant wpa_supplicant-openrc \
+	hostapd dnsmasq iptables \
 	ncurses-terminfo ncurses kbd htop nano evtest xterm \
 	xorg-server xf86-video-fbdev xf86-input-evdev xinit \
 	svkbd buffyboard xrandr mesa-dri-gallium dbus libcap-setcap \
@@ -82,16 +83,22 @@ if [ -f "$PROJECT_DIR/FieldM/fieldm-keys.armv7" ]; then
 	install -m 755 "$PROJECT_DIR/FieldM/fieldm-keys.armv7" \
 		"$ROOT_DIR/usr/bin/fieldm-keys"
 fi
+install -m 755 "$PROJECT_DIR/FieldM/fieldm-gate" \
+	"$ROOT_DIR/usr/bin/fieldm-gate"
 install -m 755 "$KERNEL_DIR/fbconsole/screen-console.initd" \
 	"$ROOT_DIR/etc/init.d/screen-console"
 
 mkdir -p "$ROOT_DIR/lib/firmware" "$ROOT_DIR/vendor/etc/wifi"
 install -m 644 "$ANDROID_BLOBS/etc/wifi/bcmdhd_sta.bin" \
 	"$ROOT_DIR/lib/firmware/bcmdhd_sta.bin"
+install -m 644 "$ANDROID_BLOBS/etc/wifi/bcmdhd_apsta.bin" \
+	"$ROOT_DIR/lib/firmware/bcmdhd_apsta.bin"
 install -m 644 "$ANDROID_BLOBS/etc/wifi/nvram_net.txt" \
 	"$ROOT_DIR/lib/firmware/nvram_net.txt"
 install -m 644 "$ANDROID_BLOBS/etc/wifi/bcmdhd_sta.bin" \
 	"$ROOT_DIR/vendor/etc/wifi/bcmdhd_sta.bin"
+install -m 644 "$ANDROID_BLOBS/etc/wifi/bcmdhd_apsta.bin" \
+	"$ROOT_DIR/vendor/etc/wifi/bcmdhd_apsta.bin"
 install -m 644 "$ANDROID_BLOBS/etc/wifi/nvram_net.txt" \
 	"$ROOT_DIR/vendor/etc/wifi/nvram_net.txt"
 
@@ -182,8 +189,20 @@ install -m 755 "$KERNEL_DIR/boot-mode/fieldm-keyboard" \
 	"$ROOT_DIR/usr/bin/fieldm-keyboard"
 install -m 755 "$KERNEL_DIR/boot-mode/fieldm-terminal" \
 	"$ROOT_DIR/usr/bin/fieldm-terminal"
+install -m 755 "$KERNEL_DIR/boot-mode/zirarch-gate" \
+	"$ROOT_DIR/usr/bin/zirarch-gate"
+install -m 755 "$KERNEL_DIR/boot-mode/zirarch-gate-root" \
+	"$ROOT_DIR/usr/bin/zirarch-gate-root"
+install -m 755 "$KERNEL_DIR/boot-mode/zirarch-gate-dns" \
+	"$ROOT_DIR/usr/bin/zirarch-gate-dns"
+install -m 755 "$KERNEL_DIR/boot-mode/zirarch-gate-portal" \
+	"$ROOT_DIR/usr/bin/zirarch-gate-portal"
+install -m 755 "$KERNEL_DIR/boot-mode/zirarch-gate.initd" \
+	"$ROOT_DIR/etc/init.d/zirarch-gate"
 install -m 644 "$PROJECT_DIR/FieldM/terminal.desktop" \
 	"$ROOT_DIR/usr/share/applications/terminal.desktop"
+install -m 755 "$PROJECT_DIR/FieldM/gate.desktop" \
+	"$ROOT_DIR/usr/share/applications/gate.desktop"
 install -m 755 "$KERNEL_DIR/boot-mode/buffyboard.initd" \
 	"$ROOT_DIR/etc/init.d/buffyboard"
 install -m 755 "$KERNEL_DIR/boot-mode/zirarch-x11-refresh.initd" \

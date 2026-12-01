@@ -1,0 +1,200 @@
+#!/usr/bin/python3
+import json
+import os
+import socket
+import struct
+import threading
+import time
+
+DATA = "/var/lib/zirarch-gate/devices.json"
+LEASES = "/run/dnsmasq.leases"
+PORTAL_IP = "10.42.0.1"
+UPSTREAMS = ("1.1.1.1", "8.8.8.8")
+
+def read_json():
+    try:
+        with open(DATA, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+def mac_for_ip(ip):
+    try:
+        with open(LEASES, "r", encoding="ascii") as f:
+            for line in f:
+                fields = line.split()
+                if len(fields) >= 3 and fields[2] == ip:
+                    return fields[1].lower()
+    except OSError:
+        pass
+    return ip
+
+def name_from_query(packet):
+    pos = 12
+    labels = []
+    if len(packet) < pos:
+        return "", pos
+    while pos < len(packet):
+        length = packet[pos]
+        pos += 1
+        if length == 0:
+            break
+        if pos + length > len(packet):
+            return "", pos
+        labels.append(packet[pos:pos + length].decode("ascii", "replace"))
+        pos += length
+    return ".".join(labels).lower().rstrip("."), pos
+
+def allowed(mac, domain, data):
+    record = data.get(mac)
+    if not record:
+        return False
+    now = int(time.time())
+    for allowed_domain, expires in record.get("allow", {}).items():
+        allowed_domain = allowed_domain.lower().rstrip(".")
+        if domain == allowed_domain or domain.endswith("." + allowed_domain):
+            if expires is None or expires > now:
+                return True
+    return False
+
+def answer_packet(packet, qname, qtype):
+    if len(packet) < 12:
+        return None
+    transaction = packet[:2]
+    flags = struct.unpack("!H", packet[2:4])[0]
+    if flags & 0x8000:
+        return None
+    qdcount = struct.unpack("!H", packet[4:6])[0]
+    if qdcount != 1:
+        return None
+    pos = 12
+    while pos < len(packet):
+        length = packet[pos]
+        pos += 1
+        if length == 0:
+            break
+        pos += length
+    pos += 4
+    mac = getattr(answer_packet, "client_mac", "")
+    data = read_json()
+    if not allowed(mac, qname, data):
+        if qtype == 1:
+            rdata = socket.inet_aton(PORTAL_IP)
+            rcode = 0
+            body = struct.pack("!HH", 0xc00c, 1) + struct.pack("!HHIH", 1, 1, 30, 4) + rdata
+        else:
+            body = b""
+            rcode = 0
+        return transaction + struct.pack("!HHHHHH", 0x8180, 1, 1 if body else 0, 0, 0, 0) + packet[12:pos] + body
+    return None
+
+def parse_question(packet):
+    if len(packet) < 12:
+        return None, None, None
+    qname, pos = name_from_query(packet)
+    if pos + 4 > len(packet):
+        return None, None, None
+    qtype, qclass = struct.unpack("!HH", packet[pos:pos + 4])
+    if qclass != 1:
+        return qname, qtype, pos + 4
+    return qname, qtype, pos + 4
+
+def forward(packet):
+    for server in UPSTREAMS:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.settimeout(2)
+        try:
+            sock.sendto(packet, (server, 53))
+            response, _ = sock.recvfrom(65535)
+            return response
+        except OSError:
+            pass
+        finally:
+            sock.close()
+    return None
+
+def cap_ttl(response):
+    if len(response) < 12:
+        return response
+    qd = struct.unpack("!H", response[4:6])[0]
+    an = struct.unpack("!H", response[6:8])[0]
+    pos = 12
+    for _ in range(qd):
+        while pos < len(response):
+            length = response[pos]
+            pos += 1
+            if length == 0:
+                break
+            if length & 0xc0 == 0xc0:
+                pos += 1
+                break
+            pos += length
+        pos += 4
+    mutable = bytearray(response)
+    for _ in range(an):
+        while pos < len(mutable):
+            length = mutable[pos]
+            pos += 1
+            if length & 0xc0 == 0xc0:
+                pos += 1
+                break
+            if length == 0:
+                break
+            pos += length
+        if pos + 10 > len(mutable):
+            break
+        ttl = struct.unpack("!I", mutable[pos + 4:pos + 8])[0]
+        mutable[pos + 4:pos + 8] = struct.pack("!I", min(ttl, 30))
+        rdlength = struct.unpack("!H", mutable[pos + 8:pos + 10])[0]
+        pos += 10 + rdlength
+    return bytes(mutable)
+
+def handle_udp(sock):
+    while True:
+        packet, address = sock.recvfrom(4096)
+        qname, qtype, _ = parse_question(packet)
+        mac = mac_for_ip(address[0])
+        answer_packet.client_mac = mac
+        local = answer_packet(packet, qname or "", qtype or 0)
+        if local is not None:
+            sock.sendto(local, address)
+            continue
+        response = forward(packet)
+        if response is not None:
+            sock.sendto(cap_ttl(response), address)
+
+def handle_tcp(conn, address):
+    try:
+        header = conn.recv(2)
+        if len(header) != 2:
+            return
+        length = struct.unpack("!H", header)[0]
+        packet = conn.recv(length)
+        if len(packet) != length:
+            return
+        qname, qtype, _ = parse_question(packet)
+        mac = mac_for_ip(address[0])
+        answer_packet.client_mac = mac
+        local = answer_packet(packet, qname or "", qtype or 0)
+        if local is None:
+            local = forward(packet)
+            if local is not None:
+                local = cap_ttl(local)
+        if local is not None:
+            conn.sendall(struct.pack("!H", len(local)) + local)
+    finally:
+        conn.close()
+
+udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+udp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+udp.bind(("10.42.0.1", 53))
+
+tcp = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+tcp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+tcp.bind(("10.42.0.1", 53))
+tcp.listen()
+
+threading.Thread(target=handle_udp, args=(udp,), daemon=True).start()
+while True:
+    conn, address = tcp.accept()
+    threading.Thread(target=handle_tcp, args=(conn, address), daemon=True).start()

@@ -76,3 +76,9 @@ Thumbs.db
 /notes/
 /scratch/
 /*.local.md
+
+# Zirarch Gate runtime/configuration
+/gate.conf
+/devices.json
+gate.conf
+devices.json

@@ -10,3 +10,4 @@
 8. Lock, blank timers, recents events, browser download notifications, GTK4 lock, touch feedback, quick volume, Clock cleanup, and tap logging are implemented from the prior pass.
 9. `/var/log/fieldm` is RAM-backed with symlinks; Xorg and component logs are available for recovery.
 10. Unrelated dirty build/screenshots and generated binaries in the repository are intentionally not committed.
+11. Zirarch Gate source, docs, and OpenRC/FieldM integration are implemented for simultaneous Wi-Fi client/AP mode without `ipset`. Live AP/STA firmware switching, hostapd, dnsmasq, portal behavior, and hotspot client testing remain untested. The Gate app, upstream scan, laptop hotspot connect, captive portal, per-device unlock/remove, normal Wi-Fi restoration, and USB SSH restoration remain unconfirmed.

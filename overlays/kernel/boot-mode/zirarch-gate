@@ -1,0 +1,186 @@
+#!/bin/sh
+set -eu
+
+CONF=/etc/zirarch-gate/gate.conf
+STATE=/run/zirarch-gate
+RULE_TAG=zirarch-gate
+
+die() { echo "Gate: $*" >&2; exit 1; }
+
+[ -r "$CONF" ] || die "configuration is missing: $CONF"
+
+upstream_ssid=
+upstream_password=
+hotspot_ssid=
+hotspot_password=
+unlock_duration=30
+
+# Read shell-style key=value configuration without sourcing untrusted shell.
+while IFS='=' read -r key value; do
+	case "$key" in
+		upstream_ssid) upstream_ssid=$value ;;
+		upstream_password) upstream_password=$value ;;
+		hotspot_ssid) hotspot_ssid=$value ;;
+		hotspot_password) hotspot_password=$value ;;
+		unlock_duration) unlock_duration=$value ;;
+	esac
+done < "$CONF"
+
+valid_duration()
+{
+	case "$1" in 15|30|60|forever) return 0 ;; *) return 1 ;; esac
+}
+
+stop_gate()
+{
+	for pidfile in "$STATE"/hostapd.pid "$STATE"/dnsmasq.pid \
+		"$STATE"/dns.pid "$STATE"/portal.pid; do
+		[ -r "$pidfile" ] || continue
+		pid=$(cat "$pidfile" 2>/dev/null || true)
+		case "$pid" in ''|*[!0-9]*) ;; *) kill "$pid" 2>/dev/null || true ;; esac
+	done
+
+	iptables -t nat -D PREROUTING -i ap0 -p udp --dport 53 -j REDIRECT --to-ports 53 2>/dev/null || true
+	iptables -t nat -D PREROUTING -i ap0 -p tcp --dport 53 -j REDIRECT --to-ports 53 2>/dev/null || true
+	iptables -D FORWARD -i ap0 -o wlan0 -j ACCEPT 2>/dev/null || true
+	iptables -D FORWARD -i wlan0 -o ap0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT 2>/dev/null || true
+	iptables -t nat -D POSTROUTING -o wlan0 -j MASQUERADE 2>/dev/null || true
+	iptables -D FORWARD -i ap0 -p tcp --dport 853 -j REJECT 2>/dev/null || true
+	for ip in 1.1.1.1 1.0.0.1 8.8.8.8 8.8.4.4 9.9.9.9; do
+		iptables -D FORWARD -i ap0 -d "$ip" -j REJECT 2>/dev/null || true
+	done
+	sysctl -w net.ipv4.ip_forward=0 >/dev/null 2>&1 || true
+
+	ip link set ap0 down 2>/dev/null || true
+	iw dev ap0 del 2>/dev/null || true
+	rm -rf "$STATE"
+	wpa_cli -i wlan0 reconnect >/dev/null 2>&1 || true
+	dhclient -1 wlan0 >/dev/null 2>&1 || true
+}
+
+status_gate()
+{
+	if [ -f "$STATE/running" ]; then
+		echo "hotspot=on"
+	else
+		echo "hotspot=off"
+	fi
+	if wpa_cli -i wlan0 status 2>/dev/null | grep -q '^wpa_state=COMPLETED'; then
+		echo "upstream=connected"
+	else
+		echo "upstream=disconnected"
+	fi
+	SSID=$(wpa_cli -i wlan0 status 2>/dev/null | sed -n 's/^ssid=//p')
+	echo "ssid=${SSID:-none}"
+	if [ -f /var/lib/dnsmasq/dnsmasq.leases ]; then
+		awk '{print $3 "\t" $2}' /var/lib/dnsmasq/dnsmasq.leases
+	elif [ -f /run/dnsmasq.leases ]; then
+		awk '{print $3 "\t" $2}' /run/dnsmasq.leases
+	fi
+}
+
+start_gate()
+{
+	[ -n "$upstream_ssid" ] || die "upstream SSID is missing"
+	[ -n "$hotspot_ssid" ] || die "hotspot SSID is missing"
+	[ "${#hotspot_password}" -ge 8 ] || die "hotspot password must be at least 8 characters"
+	valid_duration "$unlock_duration" || die "invalid unlock duration"
+
+	for command in iw wpa_cli hostapd dnsmasq iptables dhclient python3; do
+		command -v "$command" >/dev/null 2>&1 || die "$command is not installed"
+	done
+
+	stop_gate
+	mkdir -m 700 -p "$STATE" /var/lib/zirarch-gate
+
+	[ -f /var/lib/zirarch-gate/devices.json ] ||
+		printf '{}\n' >/var/lib/zirarch-gate/devices.json
+	chmod 600 /var/lib/zirarch-gate/devices.json
+
+	wpa_cli -i wlan0 disconnect >/dev/null 2>&1 || true
+	if [ -n "$upstream_password" ]; then
+		/usr/bin/wifi connect "$upstream_ssid" "$upstream_password" ||
+			die "Upstream password wrong or the network could not be joined"
+	else
+		/usr/bin/wifi connect --open "$upstream_ssid" ||
+			die "Could not join the upstream network"
+	fi
+
+	frequency=$(iw dev wlan0 link 2>/dev/null | sed -n 's/^.*freq \([0-9]*\).*$/\1/p')
+	if [ -n "$frequency" ]; then
+		if [ "$frequency" -ge 2412 ] && [ "$frequency" -le 2472 ]; then
+			channel=$(( (frequency - 2407) / 5 ))
+		elif [ "$frequency" -ge 5180 ] && [ "$frequency" -le 5825 ]; then
+			channel=$(( (frequency - 5000) / 5 ))
+		else
+			channel=
+		fi
+	else
+		channel=
+	fi
+	[ -n "${channel:-}" ] || die "Hotspot can't share channel: upstream channel not detected"
+
+	iw dev wlan0 interface add ap0 type __ap ||
+		die "Hotspot can't share channel: AP interface unavailable"
+	ip link set ap0 up
+	ip addr replace 10.42.0.1/24 dev ap0
+	iw dev ap0 set channel "$channel" ||
+		die "Hotspot can't share channel $channel"
+
+	cat >"$STATE/hostapd.conf" <<EOF
+interface=ap0
+driver=nl80211
+ssid=$hotspot_ssid
+hw_mode=g
+channel=$channel
+auth_algs=1
+wpa=2
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+wpa_passphrase=$hotspot_password
+EOF
+	chmod 600 "$STATE/hostapd.conf"
+
+	hostapd -P "$STATE/hostapd.pid" -B "$STATE/hostapd.conf" ||
+		die "Hotspot could not start"
+
+	cat >"$STATE/dnsmasq.conf" <<EOF
+interface=ap0
+bind-interfaces
+listen-address=10.42.0.1
+dhcp-range=10.42.0.10,10.42.0.250,12h
+dhcp-option=3,10.42.0.1
+dhcp-option=6,10.42.0.1
+dhcp-leasefile=/run/dnsmasq.leases
+port=0
+no-resolv
+EOF
+	dnsmasq --pid-file="$STATE/dnsmasq.pid" --conf-file="$STATE/dnsmasq.conf" ||
+		die "Hotspot DHCP could not start"
+
+	sysctl -w net.ipv4.ip_forward=1 >/dev/null
+	iptables -t nat -A POSTROUTING -o wlan0 -j MASQUERADE
+	iptables -A FORWARD -i ap0 -o wlan0 -j ACCEPT
+	iptables -A FORWARD -i wlan0 -o ap0 -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+	iptables -t nat -A PREROUTING -i ap0 -p udp --dport 53 -j REDIRECT --to-ports 53
+	iptables -t nat -A PREROUTING -i ap0 -p tcp --dport 53 -j REDIRECT --to-ports 53
+	iptables -A FORWARD -i ap0 -p tcp --dport 853 -j REJECT
+	for ip in 1.1.1.1 1.0.0.1 8.8.8.8 8.8.4.4 9.9.9.9; do
+		iptables -I FORWARD -i ap0 -d "$ip" -j REJECT
+	done
+
+	/usr/bin/zirarch-gate-dns >/var/log/zirarch-gate-dns.log 2>&1 &
+	echo $! >"$STATE/dns.pid"
+	/usr/bin/zirarch-gate-portal >/var/log/zirarch-gate-portal.log 2>&1 &
+	echo $! >"$STATE/portal.pid"
+	echo "running" >"$STATE/running"
+	echo "Gate started: SSID=$hotspot_ssid channel=$channel"
+}
+
+case "${1:-}" in
+	start) start_gate ;;
+	stop) stop_gate; echo "Gate stopped." ;;
+	status) status_gate ;;
+	list) status_gate ;;
+	*) echo "Usage: zirarch-gate start|stop|status|list" >&2; exit 1 ;;
+esac

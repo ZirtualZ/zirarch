@@ -1,0 +1,20 @@
+#!/sbin/openrc-run
+
+description="Zirarch Wi-Fi pocket gateway"
+
+depend()
+{
+	need wifi-link wpa_supplicant
+}
+
+start()
+{
+	/usr/bin/zirarch-gate stop
+	return 0
+}
+
+stop()
+{
+	/usr/bin/zirarch-gate stop
+	return 0
+}

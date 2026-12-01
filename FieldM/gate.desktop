@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Gate
+GenericName=Wi-Fi Gate
+Exec=fieldm-gate
+Terminal=false
+Categories=Network;Settings;

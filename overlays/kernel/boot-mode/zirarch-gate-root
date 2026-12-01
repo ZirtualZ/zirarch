@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+[ "$(id -u)" -eq 0 ] || exec /bin/su -c "/usr/bin/zirarch-gate $*"
+exec /usr/bin/zirarch-gate "$@"

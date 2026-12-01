@@ -111,7 +111,7 @@ mounted=1
 chroot "$ROOT_DIR" /debootstrap/debootstrap --second-stage
 
 PACKAGES="sysvinit-core openrc elogind openssh-server ifupdown
-	wpasupplicant iw iproute2 isc-dhcp-client
+	wpasupplicant iw iproute2 isc-dhcp-client hostapd dnsmasq iptables
 	xserver-xorg-core xserver-xorg-video-fbdev xserver-xorg-input-evdev
 	xinit x11-xserver-utils x11-utils dbus dbus-x11
 	libgtk-4-dev libgtk-3-dev libwebkit2gtk-4.1-dev libx11-dev libxft-dev libxtst-dev pkg-config build-essential
@@ -232,6 +232,8 @@ install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/fieldm-camera" \
 	"$ROOT_DIR/usr/bin/fieldm-camera"
 install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/fieldm-photos" \
 	"$ROOT_DIR/usr/bin/fieldm-photos"
+install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/fieldm-gate" \
+	"$ROOT_DIR/usr/bin/fieldm-gate"
 chroot "$ROOT_DIR" /usr/bin/make -C /usr/src/zirarch/FieldM fieldm-camd
 install -m 755 "$ROOT_DIR/usr/src/zirarch/FieldM/fieldm-camd" \
 	"$ROOT_DIR/usr/bin/fieldm-camd"
@@ -276,6 +278,16 @@ chroot "$ROOT_DIR" /usr/bin/cc -O2 -Wall -Wextra -std=c11 -o \
 	/usr/src/zirarch/fieldm-hide-keyboard.c
 install -m 755 "$KERNEL_DIR/boot-mode/fieldm-terminal" \
 	"$ROOT_DIR/usr/bin/fieldm-terminal"
+install -m 755 "$KERNEL_DIR/boot-mode/zirarch-gate" \
+	"$ROOT_DIR/usr/bin/zirarch-gate"
+install -m 755 "$KERNEL_DIR/boot-mode/zirarch-gate-root" \
+	"$ROOT_DIR/usr/bin/zirarch-gate-root"
+install -m 755 "$KERNEL_DIR/boot-mode/zirarch-gate-dns" \
+	"$ROOT_DIR/usr/bin/zirarch-gate-dns"
+install -m 755 "$KERNEL_DIR/boot-mode/zirarch-gate-portal" \
+	"$ROOT_DIR/usr/bin/zirarch-gate-portal"
+install -m 755 "$KERNEL_DIR/boot-mode/zirarch-gate.initd" \
+	"$ROOT_DIR/etc/init.d/zirarch-gate"
 install -m 755 "$KERNEL_DIR/boot-mode/fieldm-logs.initd" \
 	"$ROOT_DIR/etc/init.d/fieldm-logs"
 install -m 755 "$KERNEL_DIR/boot-mode/fieldm-notify" \
@@ -315,6 +327,8 @@ install -m 644 "$PROJECT_DIR/FieldM/camera.desktop" \
 	"$ROOT_DIR/usr/share/applications/camera.desktop"
 install -m 644 "$PROJECT_DIR/FieldM/photos.desktop" \
 	"$ROOT_DIR/usr/share/applications/photos.desktop"
+install -m 755 "$PROJECT_DIR/FieldM/gate.desktop" \
+	"$ROOT_DIR/usr/share/applications/gate.desktop"
 install -m 644 "$PROJECT_DIR/FieldM/camera.desktop" \
 	"$ROOT_DIR/usr/share/applications/camera.desktop"
 install -m 644 "$PROJECT_DIR/FieldM/photos.desktop" \
